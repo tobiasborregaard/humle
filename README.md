@@ -9,7 +9,7 @@ line-numbered text instead of whole files. It also edits code by symbol
 name, runs your type checkers and linters as one-line findings, and manages
 `.env` files without a single secret value ever entering the conversation.
 
-Languages: **Rust, TypeScript/JavaScript, Python, Java, C#.** Honours `.gitignore`.
+Languages: **Rust, TypeScript/JavaScript, Python, C, C++, Java, C#.** Honours `.gitignore`.
 
 ```
 $ ccp show engine.rs:Engine::sync_workspace
@@ -134,7 +134,7 @@ may need updating: 1 struct literal of Status (fields +path)
   `--dry-run` shows a compact diff.
 - **Impact hints:** when a struct's fields or a function's parameters
   change, the output lists the struct literals and call sites that no
-  longer fit (Rust, Python, TS/JS, C#), so the follow-up fix needs no extra
+  longer fit (Rust, Python, TS/JS, C/C++, C#), so the follow-up fix needs no extra
   lookup.
 
 Whole definitions can be swapped or added directly; these give the same
@@ -161,8 +161,10 @@ ccp check src/pages          # findings under a path
 Runs whatever the project has: `tsc` and `eslint` from `node_modules/.bin`,
 `cargo clippy --workspace --all-targets` (or `cargo check`), `ruff`, `mypy`
 and `pyright` from the virtualenv, for Java `./gradlew compileJava`,
-`mvn compile`, or else `javac` on the changed files, and `dotnet build` next to a
-`.sln`/`.csproj`. Each finding is one line plus the offending source line, errors first:
+`mvn compile`, or else `javac` on the changed files, `dotnet build` next to a
+`.sln`/`.csproj`, and for C/C++ projects (CMake, Make, meson or
+`compile_commands.json`) `clang-tidy` with the compile database, else
+`clang`/`gcc -fsyntax-only` on the changed sources. Each finding is one line plus the offending source line, errors first:
 
 ```
 cargo clippy: 1 error (1 in unchanged files, shown: the change likely caused it)  [changed files only: 1]
@@ -253,7 +255,7 @@ every directory covered.
 ## How it works
 
 - **Parsing:** tree-sitter grammars for Rust, TypeScript/TSX/JavaScript,
-  Python, Java and C#. Files are walked with `ignore` (gitignore-aware) and parsed in
+  Python, C, C++, Java and C#. Files are walked with `ignore` (gitignore-aware) and parsed in
   parallel with `rayon`.
 - **Symbols:** one extractor turns every syntax tree into nested
   definitions with byte and line ranges, doc comments, attributes and
@@ -264,7 +266,7 @@ every directory covered.
 - **Dependencies:** Rust `mod` / `use crate::|self::|super::|<workspace
   crate>::`; TS relative, `@/`, `~/` and `src/` imports; Python imports (relative ones too); Java `import`s
   (wildcards and same-package classes) via the `package` declaration; C# `using`s, through an
-  index of which files declare types in each namespace.
+  index of which files declare types in each namespace; C/C++ `#include "..."`.
 - **Edits:** the new file is re-parsed before it is written. An edit that
   adds syntax errors is refused unless you pass `--force`.
 

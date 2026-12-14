@@ -100,7 +100,7 @@ pub fn syntax_errors(lang: Lang, src: &str) -> Vec<usize> {
 }
 
 fn write_preserving(path: &Path, text: &str) -> anyhow::Result<()> {
-    let tmp = path.with_extension("ccp-tmp");
+    let tmp = crate::script::tmp_path(path, "ccp-tmp");
     std::fs::write(&tmp, text)?;
     if let Ok(meta) = std::fs::metadata(path) {
         std::fs::set_permissions(&tmp, meta.permissions())?;

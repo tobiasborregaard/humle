@@ -17,6 +17,8 @@ use crate::lang::{Lang, Parsed, walk};
 use crate::symbols::{collapse, truncate};
 use crate::walk::{display, source_files};
 
+mod cc;
+
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
 
@@ -71,7 +73,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -131,9 +133,13 @@ impl Shapes {
             Lang::Rust => s.rust(file, n),
             Lang::Python => s.python(file, n),
             Lang::Ts | Lang::Tsx => s.ts(file, n),
+            Lang::C | Lang::Cpp => s.cc(file, n),
             Lang::CSharp => s.csharp(file, n),
             Lang::Java => s.java(file, n),
         });
+        if matches!(file.lang, Lang::C | Lang::Cpp) {
+            s.dedup_declarations();
+        }
         let mut seen = BTreeSet::new();
         for f in &s.funcs {
             if !seen.insert(f.key()) {
@@ -440,6 +446,7 @@ impl Change {
         let s = if n == 1 { "" } else { "s" };
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => format!("struct literal{s} of {}", new.name),
+            Change::Fields { new, lang: Lang::C | Lang::Cpp, .. } => format!("initializer{s} of {}", new.name),
             Change::Fields { new, .. } => format!("construction{s} of {}", new.name),
             Change::Params { new: f, .. } | Change::Gone { old: f, .. } => format!("call{s} of {}", f.key()),
         }
@@ -474,6 +481,7 @@ impl Change {
     fn needs_update(&self, file: &Parsed, n: Node) -> bool {
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => rust_literal_outdated(file, n, new),
+            Change::Fields { old, new, lang: Lang::C | Lang::Cpp } => cc::initializer_outdated(file, n, old, new),
             Change::Fields { new, .. } => {
                 let ctor = Func {
                     name: new.name.clone(),
@@ -638,6 +646,13 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
                 }
         }
         "field_expression" => field_text(file, callee, "field") == want && f.receiver,
+        // C++ `ns::f()`, `Cls::static_m()`
+        "qualified_identifier" => {
+            let text = collapse(file.text(callee));
+            let mut segs = text.rsplit("::").map(|s| s.split('<').next().unwrap_or(s).trim());
+            let (name, scope) = (segs.next(), segs.next());
+            name == Some(want) && f.owner.as_deref().is_none_or(|o| scope == Some(o))
+        }
         // `obj.m()`, `module.f()`, `Cls.static_m()`, `module.Cls()`: all fine
         "attribute" => field_text(file, callee, "attribute") == want,
         "member_expression" => field_text(file, callee, "property") == want,
@@ -679,7 +694,11 @@ fn java_args(n: Node) -> Option<Args> {
 /// Parsed files of the same language family under `root` that mention one
 /// of `names`, with `after` standing in for `path`.
 fn scan(root: &Path, path: &Path, after: &str, lang: Lang, names: &BTreeSet<&str>) -> Vec<Parsed> {
-    let family = |l: Lang| if l == Lang::Tsx { Lang::Ts } else { l };
+    let family = |l: Lang| match l {
+        Lang::Tsx => Lang::Ts,
+        Lang::Cpp => Lang::C,
+        l => l,
+    };
     let me = path.canonicalize().ok();
     let mut files = source_files(root);
     let edited_inside = files.iter().any(|f| f.canonicalize().ok() == me);
@@ -720,7 +739,7 @@ mod tests {
     }
 
     /// Edit `files[0]` from its text to `after`, as `ccp replace` would.
-    fn run(files: &[(&str, &str)], after: &str) -> Option<String> {
+    pub(super) fn run(files: &[(&str, &str)], after: &str) -> Option<String> {
         let dir = project(files);
         let path = dir.join(files[0].0);
         let r = report(&dir, &path, files[0].1, after);
