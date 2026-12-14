@@ -121,7 +121,9 @@ fn find(file: &Parsed, syms: &[Symbol], parents: &mut Vec<String>, segs: &[&str]
         if s.name == *segs.last().unwrap() {
             let quals = &segs[..segs.len() - 1];
             let mut it = parents.iter();
-            if quals.iter().all(|q| it.any(|p| p == q)) {
+            // Java constructors share the class name: `User` is the class, `User::User` the constructor.
+            let ctor_of_parent = s.kind == "ctor" && parents.last() == Some(&s.name) && quals.last() != Some(&s.name.as_str());
+            if !ctor_of_parent && quals.iter().all(|q| it.any(|p| p == q)) {
                 out.push(from_symbol(file, s, parents));
             }
         }

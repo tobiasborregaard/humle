@@ -630,3 +630,51 @@ fn outline_is_capped_with_a_footer() {
     assert_eq!(out.lines().count(), 4, "{out}");
     assert!(out.lines().last().unwrap().starts_with("… ") && out.ends_with("more lines (use --limit 0)\n"), "{out}");
 }
+
+#[test]
+fn java_map_outline_show_refs() {
+    let map = ccp(&["map", "java"]);
+    has(&map, "  6 public class User");
+    has(&map, "    17 public String toString()");
+    has(&map, "      28 ADMIN");
+    has(&map, "  4 public record Point(int x, int y)");
+    has(&map, "  6 public @interface Audited");
+    has(&map, "    8 String value() default \"\"");
+    let pubs = ccp(&["map", "--pub", "java"]);
+    assert!(!pubs.contains("static class Cache") && pubs.contains("double area()"), "{pubs}");
+    let out = ccp(&["outline", "java/src/main/java/com/example/model/User.java"]);
+    has(&out, "    8 private final String name");
+    has(&out, "      // Creates a user.");
+    // `User` is the class, `User::User` its constructor.
+    let show = ccp(&["show", "User"]);
+    assert!(show.starts_with("== java/src/main/java/com/example/model/User.java:5-41 User (class)"), "{show}");
+    let show = ccp(&["show", "User::User", "User.toString"]);
+    assert!(show.contains("User::User (ctor)") && show.contains("    @Override\n    public String toString()"), "{show}");
+    let refs = ccp(&["refs", "roles", "--in", "java"]);
+    assert!(refs.starts_with("1 refs in 1 file"), "{refs}");
+}
+
+#[test]
+fn deps_java_imports_wildcards_and_same_package() {
+    let out = ccp(&["deps", "--root", "java"]);
+    has(&out, "  src/main/java/com/example/App.java -> src/main/java/com/example/model/Point.java, src/main/java/com/example/model/User.java, src/main/java/com/example/util/Strings.java");
+    has(&out, "  src/main/java/com/example/util/Strings.java -> src/main/java/com/example/model/User.java");
+}
+
+#[test]
+fn java_edit_and_impact() {
+    let dir = scratch("java");
+    let src = dir.join("src/main/java/p");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(dir.join("pom.xml"), "<project/>").unwrap();
+    std::fs::write(src.join("A.java"), "package p;\n\npublic class A {\n    public enum E { X, Y }\n\n    public int f(int a) {\n        return a;\n    }\n}\n").unwrap();
+    std::fs::write(src.join("B.java"), "package p;\n\nclass B {\n    int g(A a) {\n        return a.f(1);\n    }\n}\n").unwrap();
+    let script = "@ A end\nint h() { return 0; }\n@ A::E end\nZ\n@ A::f before \"return a\"\na++;\n";
+    let (ok, _, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    let a = std::fs::read_to_string(src.join("A.java")).unwrap();
+    assert!(a.contains("        a++;\n        return a;") && a.contains("X, Y,\n        Z\n    }") && a.ends_with("    int h() { return 0; }\n}\n"), "{a}");
+    let (ok, out, err) = run_in(&dir, &["replace", "A::f"], "    public int f(int a, int b) {\n        return a + b;\n    }\n", &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 call of A::f ((a) -> (a, b))") && out.contains("B.java:5"), "{out}");
+}

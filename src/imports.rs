@@ -61,6 +61,7 @@ impl Project {
             Lang::Rust => self.rust_deps(file),
             Lang::Ts | Lang::Tsx => self.ts_deps(file),
             Lang::Python => self.py_deps(file),
+            Lang::Java => self.java_deps(file),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
@@ -311,6 +312,102 @@ impl Project {
                 break;
             }
             dir = d.parent();
+        }
+        bases
+    }
+
+
+    /// `import a.b.C;`, `import a.b.C.Inner;`, `import static a.b.C.m;`,
+    /// `import a.b.*;` (the files of that package whose class names the
+    /// file uses), and classes of the same package used without an import.
+    fn java_deps(&self, file: &Parsed) -> Vec<(PathBuf, Vec<String>)> {
+        let mut out = Vec::new();
+        let mut package = String::new();
+        let mut imports = Vec::new();
+        let mut used = HashSet::new();
+        walk(file.root(), |node| match node.kind() {
+            "package_declaration" => {
+                if let Some(n) = node.named_children(&mut node.walk()).find(|c| c.kind().ends_with("identifier")) {
+                    package = file.text(n).to_string();
+                }
+            }
+            "import_declaration" => {
+                let path = node.named_children(&mut node.walk()).find(|c| c.kind().ends_with("identifier"));
+                let star = node.named_children(&mut node.walk()).any(|c| c.kind() == "asterisk");
+                if let Some(p) = path {
+                    imports.push((file.text(p).to_string(), star));
+                }
+            }
+            "identifier" | "type_identifier" => {
+                let t = file.text(node);
+                if t.starts_with(|c: char| c.is_ascii_uppercase()) {
+                    used.insert(t.to_string());
+                }
+            }
+            _ => {}
+        });
+        let bases = self.java_bases(&file.path, &package);
+        let in_package = |pkg: &str| -> Vec<(PathBuf, Vec<String>)> {
+            let mut found = Vec::new();
+            for b in &bases {
+                let dir = b.join(pkg.replace('.', "/"));
+                for name in &used {
+                    if let Some(f) = self.known(&dir.join(format!("{name}.java"))) {
+                        found.push((f, vec![name.clone()]));
+                    }
+                }
+                if !found.is_empty() {
+                    break;
+                }
+            }
+            found
+        };
+        for (path, star) in imports {
+            if star {
+                // `a.b.*` (a package) or `a.b.C.*` (members of a class).
+                match self.resolve_java(&bases, &path) {
+                    Some((f, _)) => out.push((f, vec!["*".to_string()])),
+                    None => out.extend(in_package(&path)),
+                }
+            } else if let Some((f, rest)) = self.resolve_java(&bases, &path) {
+                let sym = rest.unwrap_or_else(|| path.rsplit('.').next().unwrap_or("*").to_string());
+                out.push((f, vec![sym]));
+            }
+        }
+        out.extend(in_package(&package));
+        out
+    }
+
+    /// `a.b.C.Inner` -> the file of the longest prefix that is a class
+    /// (`a/b/C.java`) and the rest (`Inner`), if any.
+    fn resolve_java(&self, bases: &[PathBuf], dotted: &str) -> Option<(PathBuf, Option<String>)> {
+        let parts: Vec<&str> = dotted.split('.').collect();
+        for n in (1..=parts.len()).rev() {
+            let rel = format!("{}.java", parts[..n].join("/"));
+            if let Some(f) = bases.iter().find_map(|b| self.known(&b.join(&rel))) {
+                let rest = (n < parts.len()).then(|| parts[n..].join("."));
+                return Some((f, rest));
+            }
+        }
+        None
+    }
+
+    /// Source roots: the one the file's `package` places it in, then
+    /// `src/main/java`, `src/test/java`, `src` and the project root.
+    fn java_bases(&self, from: &Path, package: &str) -> Vec<PathBuf> {
+        let mut bases = Vec::new();
+        let mut dir = from.parent().map(Path::to_path_buf);
+        for seg in package.split('.').filter(|s| !s.is_empty()).rev() {
+            dir = dir
+                .filter(|d| d.file_name().is_some_and(|n| n == seg))
+                .and_then(|d| d.parent().map(Path::to_path_buf));
+        }
+        bases.extend(dir);
+        for b in ["src/main/java", "src/test/java", "src", ""] {
+            let p = if b.is_empty() { self.root.clone() } else { self.root.join(b) };
+            if !bases.contains(&p) {
+                bases.push(p);
+            }
         }
         bases
     }

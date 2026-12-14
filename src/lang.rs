@@ -10,6 +10,7 @@ pub enum Lang {
     /// `.tsx` and all JavaScript flavours.
     Tsx,
     Python,
+    Java,
 }
 
 impl Lang {
@@ -19,6 +20,7 @@ impl Lang {
             "ts" | "mts" | "cts" => Lang::Ts,
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Lang::Tsx,
             "py" | "pyi" => Lang::Python,
+            "java" => Lang::Java,
             _ => return None,
         })
     }
@@ -29,6 +31,7 @@ impl Lang {
             Lang::Ts => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
         }
     }
 

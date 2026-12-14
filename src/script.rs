@@ -521,7 +521,7 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
             out.push((trim, close, format!("\n{text}{closing_indent}")));
         }
         // Rust struct fields / enum variants: the old last one needs a comma.
-        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body")
+        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body") && !members.iter().any(|m| m.kind() == "enum_body_declarations")
             && let Some(last) = members.iter().rev().find(|n| !n.kind().contains("comment"))
             && !src[last.end_byte()..].trim_start().starts_with(',')
         {
