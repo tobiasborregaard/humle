@@ -57,3 +57,15 @@ for one version.
    serve the site through a serverhandler app.
 4. Add the product signer to `/srv/serverhandler/brbb-dl/deploy/allowed_signers`.
    This file is writable without sudo, so it is done tonight.
+
+## 7. Backlog: more languages (if budget remains)
+
+Go, Zig, Ruby and PHP follow the same recipe as section 1 (grammar, symbols,
+refs, deps, impact, check, fixtures, docs). They start only after C/C++, Java and
+C# are merged into `night`, one agent per language with the same worktree
+setup, and they go in this order:
+
+- **Go:** `import` paths resolved through go.mod; check with `go vet` or `go build`.
+- **PHP:** `use` resolved through PSR-4 in composer.json; check with `php -l` or phpstan.
+- **Ruby:** `require` / `require_relative`; check with `ruby -wc` or rubocop.
+- **Zig:** `@import`; check with `zig ast-check` or `zig build`.
