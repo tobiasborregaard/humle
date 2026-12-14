@@ -3,6 +3,8 @@
 use tree_sitter::Node;
 
 use crate::lang::{Lang, Parsed};
+mod cc;
+pub(crate) use cc::{declarator_name, is_function};
 
 const MAX_SIG: usize = 160;
 
@@ -34,6 +36,7 @@ pub fn extract(file: &Parsed) -> Vec<Symbol> {
         Lang::Rust => rust_items(file, root, &mut out),
         Lang::Ts | Lang::Tsx => ts_items(file, root, 0, &mut out),
         Lang::Python => py_items(file, root, 0, &mut out),
+        Lang::C | Lang::Cpp => cc::items(file, root, &mut out),
     }
     out
 }

@@ -14,6 +14,8 @@ use serde_json::Value;
 use crate::live;
 use crate::walk::display;
 
+mod cc;
+
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Diag {
     error: bool,
@@ -55,7 +57,7 @@ pub fn check(paths: &[PathBuf], only: &[String], changed: bool, limit: usize, wa
         tools.retain(|t| only.iter().any(|o| o == t.name || (o == "cargo" && t.name.starts_with("cargo"))));
     }
     if tools.is_empty() {
-        return Ok("no checkers found (looked for tsc, eslint, cargo, ruff, mypy)\n".into());
+        return Ok("no checkers found (looked for tsc, eslint, cargo, ruff, mypy, clang-tidy, clang, gcc)\n".into());
     }
     let changed_files = if changed { Some(changed_files(&root)) } else { None };
 
@@ -265,6 +267,7 @@ fn detect(root: &Path) -> Vec<Tool> {
                 });
             }
     }
+    tools.extend(cc::tools(root));
     tools
 }
 

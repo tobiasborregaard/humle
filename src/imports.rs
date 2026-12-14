@@ -8,6 +8,8 @@ use tree_sitter::Node;
 
 use crate::lang::{Lang, Parsed, walk};
 
+mod cc;
+
 /// One resolved dependency of a file.
 #[derive(Debug, Clone)]
 pub struct Dep {
@@ -61,6 +63,7 @@ impl Project {
             Lang::Rust => self.rust_deps(file),
             Lang::Ts | Lang::Tsx => self.ts_deps(file),
             Lang::Python => self.py_deps(file),
+            Lang::C | Lang::Cpp => self.cc_deps(file),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();

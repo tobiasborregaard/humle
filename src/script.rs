@@ -521,7 +521,7 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
             out.push((trim, close, format!("\n{text}{closing_indent}")));
         }
         // Rust struct fields / enum variants: the old last one needs a comma.
-        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body")
+        if (matches!(b.kind(), "enum_variant_list" | "enum_body" | "enumerator_list") || (b.kind() == "field_declaration_list" && file.lang == Lang::Rust))
             && let Some(last) = members.iter().rev().find(|n| !n.kind().contains("comment"))
             && !src[last.end_byte()..].trim_start().starts_with(',')
         {
@@ -545,6 +545,12 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
 /// The syntax node of `s`: the outermost node ending where it ends and starting inside its range.
 fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
     let mut n = root.descendant_for_byte_range(s.full_end.saturating_sub(1), s.full_end)?;
+    // C/C++ `struct S { … };`: the `;` is a sibling of the definition
+    if n.kind() == ";"
+        && let Some(p) = n.prev_sibling()
+    {
+        n = p;
+    }
     let mut best = None;
     loop {
         if n.start_byte() < s.full_start || n.end_byte() > s.full_end || n.parent().is_none() {
@@ -572,7 +578,13 @@ fn find_body(n: Node, depth: u8) -> Option<Node> {
     }
     let mut cur = n.walk();
     n.named_children(&mut cur)
-        .filter(|c| matches!(c.kind(), "variable_declarator" | "lexical_declaration" | "variable_declaration"))
+        // JS declarators; C/C++ templates, typedefs and `struct S { … } s;`
+        .filter(|c| {
+            matches!(
+                c.kind(),
+                "variable_declarator" | "lexical_declaration" | "variable_declaration" | "function_definition" | "struct_specifier" | "class_specifier" | "union_specifier" | "enum_specifier"
+            )
+        })
         .find_map(|c| find_body(c, depth - 1))
 }
 
@@ -728,7 +740,7 @@ pub fn run(script: &str, within: &Path, force: bool, dry_run: bool) -> anyhow::R
         if st.final_text() == st.orig_text {
             continue;
         }
-        let tmp = st.path.with_extension("ccp-edit-tmp");
+        let tmp = tmp_path(&st.path, "ccp-edit-tmp");
         let res = std::fs::write(&tmp, st.final_text()).and_then(|_| match std::fs::metadata(&st.path) {
             Ok(meta) => std::fs::set_permissions(&tmp, meta.permissions()),
             Err(_) => Ok(()),
@@ -771,6 +783,14 @@ pub fn run(script: &str, within: &Path, force: bool, dry_run: bool) -> anyhow::R
     }
     out.push_str(&hints);
     Ok(out)
+}
+
+/// `shape.cpp` -> `shape.cpp.<suffix>`: unique per file, so `shape.h` and
+/// `shape.cpp` edited together do not share a staging file.
+pub fn tmp_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{suffix}"));
+    path.with_file_name(name)
 }
 
 /// `src/a.rs: 2 edits, +3 -1 (lines 412-420, 3010)`

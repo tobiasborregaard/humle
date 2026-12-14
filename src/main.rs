@@ -187,7 +187,7 @@ enum Cmd {
         paths: Vec<PathBuf>,
         /// Only these tools (tsc, eslint, cargo, ruff, mypy); repeatable.
         #[arg(long = "tool")]
-        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy"])]
+        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "clang-tidy", "clang", "gcc"])]
         tools: Vec<String>,
         /// Only findings in files changed since HEAD (plus untracked); errors elsewhere are still shown, since the change likely caused them.
         #[arg(long)]
@@ -764,6 +764,7 @@ const IDENT_KINDS: &[&str] = &[
     "shorthand_property_identifier_pattern",
     "private_property_identifier",
     "primitive_type",
+    "namespace_identifier",
 ];
 
 /// `named`: start the header with the name (when several are asked for).
@@ -845,7 +846,8 @@ fn refs(name: &str, within: &Path, limit: usize, named: bool) -> anyhow::Result<
 
 fn collect_def_lines(syms: &[Symbol], name: &str, out: &mut Vec<usize>) {
     for s in syms {
-        if s.name == name {
+        // C++ `Foo::bar` defined outside its class
+        if s.name == name || s.name.rsplit("::").next() == Some(name) {
             out.push(s.name_line);
         }
         collect_def_lines(&s.children, name, out);

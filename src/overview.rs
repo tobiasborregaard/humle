@@ -14,6 +14,8 @@ use crate::lang::Lang;
 use crate::symbols::truncate;
 use crate::walk::source_files;
 
+mod cc;
+
 /// Directories never worth listing (caches, vendored code, VCS internals).
 const SKIP_DIRS: &[&str] = &[
     ".git", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv",
@@ -28,7 +30,7 @@ const IGNORE_LISTS: &[&str] = &[".gitignore", ".dockerignore", ".prettierignore"
 
 const LOCKFILES: &[&str] = &["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "Gemfile.lock"];
 
-const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod"];
+const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod", "CMakeLists.txt", "meson.build"];
 
 /// Keys listed per object level before `…+N`.
 const MAX_KEYS: usize = 14;
@@ -60,6 +62,8 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Tsx) if f.extension().is_some_and(|e| e == "tsx") => "TSX",
             Some(Lang::Tsx) => "JavaScript",
             Some(Lang::Python) => "Python",
+            Some(Lang::C) => "C",
+            Some(Lang::Cpp) => "C++",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -462,6 +466,7 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
                 .collect();
             let _ = writeln!(out, "  {rel}: {}", truncate(deps.join(", "), 600));
         }
+        "CMakeLists.txt" | "meson.build" => cc::manifest(&rel, &text, out),
         _ => {}
     }
 }

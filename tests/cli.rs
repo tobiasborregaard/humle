@@ -630,3 +630,92 @@ fn outline_is_capped_with_a_footer() {
     assert_eq!(out.lines().count(), 4, "{out}");
     assert!(out.lines().last().unwrap().starts_with("… ") && out.ends_with("more lines (use --limit 0)\n"), "{out}");
 }
+
+#[test]
+fn c_map_outline_show_refs_and_deps() {
+    let out = ccp(&["map", "c"]);
+    has(&out, "c/include/list.h (26L)");
+    has(&out, "  7 #define LIST_LEN(l) ((l)->len)");
+    has(&out, "  15 typedef struct { … } List");
+    has(&out, "  5 static struct node *new_node(int value)");
+    assert!(!out.contains("LIST_H"), "header guard is not a macro worth listing:\n{out}");
+    assert!(!ccp(&["map", "c", "--pub"]).contains("new_node"));
+
+    let out = ccp(&["outline", "c/include/list.h"]);
+    has(&out, "  10-13 struct node");
+    has(&out, "    // A singly linked list node.");
+    has(&out, "    12 struct node *next");
+    has(&out, "    // Appends a value; returns the new length.");
+
+    // the prototype and the definition
+    let out = ccp(&["show", "list_push"]);
+    assert!(out.contains("== c/include/list.h:22-23 list_push (fn)") && out.contains("== c/src/list.c:12-17 list_push (fn)"), "{out}");
+    let out = ccp(&["refs", "List", "--in", "c"]);
+    has(&out, "  18 def: } List;");
+    let out = ccp(&["deps", "c/src/main.c"]);
+    has(&out, "  c/include/list.h {*}");
+    has(&out, "  c/src/util.h {*}");
+    assert!(!out.contains("stdio"), "{out}");
+}
+
+#[test]
+fn cpp_classes_namespaces_and_out_of_class_methods() {
+    let out = ccp(&["outline", "cpp/src/shape.h"]);
+    has(&out, "  4-33 namespace geo");
+    has(&out, "    18-26 class Circle : public Shape");
+    has(&out, "      21 double area() const override");
+    has(&out, "      25 double r_");
+    has(&out, "    28-31 template <typename T> T square(T x)");
+
+    // `Circle::area` is declared in the header and defined in the .cpp
+    let out = ccp(&["show", "shape.cpp:Circle::area"]);
+    assert_eq!(out, "== cpp/src/shape.cpp:9-12 geo::Circle::area (method)\n// Pi r squared.\ndouble Circle::area() const {\n    return 3.14159 * square(r_);\n}\n");
+    // the class, not its constructors
+    let out = ccp(&["show", "Circle"]);
+    assert!(out.starts_with("== cpp/src/shape.h:18-26 geo::Circle (class)\n"), "{out}");
+    let out = ccp(&["refs", "area", "--in", "cpp"]);
+    has(&out, "  10 def: double Circle::area() const {");
+    let out = ccp(&["deps", "cpp/src/main.cpp"]);
+    has(&out, "  cpp/src/shape.h {*}");
+}
+
+#[test]
+fn c_edits_keep_syntax_and_list_broken_initializers() {
+    let dir = scratch("cedit");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("Makefile"), "all:\n").unwrap();
+    std::fs::write(dir.join("src/p.h"), "struct P {\n    int x;\n};\n\nenum E { A, B };\n").unwrap();
+    std::fs::write(dir.join("src/p.c"), "#include \"p.h\"\n\nint f(void) {\n    struct P p = {1, 2};\n    return p.x;\n}\n").unwrap();
+    std::fs::write(dir.join("src/p.cpp"), "int g() {\n    return 1;\n}\n").unwrap();
+    let script = "@ P end\nint y;\n@ E end\nC\n@ p.c:f before \"return p.x\"\np.x++;\n@ p.cpp:g start\nint z = 0;\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("syntax ok"), "{out}");
+    let read = |f: &str| std::fs::read_to_string(dir.join(f)).unwrap();
+    assert_eq!(read("src/p.h"), "struct P {\n    int x;\n    int y;\n};\n\nenum E { A, B,\n    C\n};\n");
+    assert!(read("src/p.c").contains("    p.x++;\n    return p.x;"));
+    assert_eq!(read("src/p.cpp"), "int g() {\n    int z = 0;\n    return 1;\n}\n");
+
+    // a field removed: the positional initializer no longer fits
+    let (ok, out, err) = run_in(&dir, &["replace", "P"], "struct P {\n    int y;\n};\n", &[]);
+    assert!(ok, "{err}");
+    has(&out, "may need updating: 1 initializer of P (fields -x)");
+    has(&out, "  src/p.c:4  struct P p = {1, 2};");
+
+    // broken code is refused
+    let (ok, _, err) = run_in(&dir, &["replace", "g"], "int g( {\n", &[]);
+    assert!(!ok && err.contains("would not parse"), "{err}");
+}
+
+#[test]
+fn check_runs_a_c_compiler_on_c_projects() {
+    let have = |b: &str| Command::new(b).arg("--version").output().is_ok_and(|o| o.status.success());
+    if !have("clang") && !have("gcc") {
+        return; // no compiler on this machine
+    }
+    let dir = scratch("ccheck");
+    std::fs::write(dir.join("Makefile"), "all:\n").unwrap();
+    std::fs::write(dir.join("a.c"), "int f(void) {\n    return missing;\n}\n").unwrap();
+    let (_, out, err) = run_in(&dir, &["check"], "", &[]);
+    assert!(out.contains("1 error") && out.contains("a.c:2:12 ") && out.contains("    | return missing;"), "{out}{err}");
+}

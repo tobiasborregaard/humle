@@ -10,6 +10,8 @@ pub enum Lang {
     /// `.tsx` and all JavaScript flavours.
     Tsx,
     Python,
+    C,
+    Cpp,
 }
 
 impl Lang {
@@ -19,6 +21,9 @@ impl Lang {
             "ts" | "mts" | "cts" => Lang::Ts,
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Lang::Tsx,
             "py" | "pyi" => Lang::Python,
+            "c" => Lang::C,
+            "h" => return Some(header_lang(path)),
+            "cc" | "cpp" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "ipp" | "tpp" | "inl" => Lang::Cpp,
             _ => return None,
         })
     }
@@ -29,6 +34,8 @@ impl Lang {
             Lang::Ts => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
+            Lang::C => tree_sitter_c::LANGUAGE.into(),
+            Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
         }
     }
 
@@ -37,6 +44,28 @@ impl Lang {
         parser.set_language(&self.language()).ok()?;
         parser.parse(source, None)
     }
+}
+
+
+/// `.h` is C unless a same-named C++ source sits next to it or the header
+/// itself uses C++ (classes, namespaces, templates, `std::`).
+fn header_lang(path: &Path) -> Lang {
+    let sibling = |ext: &str| path.with_extension(ext).is_file();
+    if ["cpp", "cc", "cxx"].iter().any(|e| sibling(e)) {
+        return Lang::Cpp;
+    }
+    if sibling("c") {
+        return Lang::C;
+    }
+    let Ok(text) = std::fs::read(path) else { return Lang::C };
+    let text = String::from_utf8_lossy(&text[..text.len().min(64 * 1024)]);
+    let cpp = text.lines().map(str::trim_start).any(|l| {
+        ["class ", "namespace ", "template<", "template <", "public:", "private:", "protected:", "using "]
+            .iter()
+            .any(|k| l.starts_with(k))
+            || l.contains("std::")
+    });
+    if cpp { Lang::Cpp } else { Lang::C }
 }
 
 /// A source file read and parsed.
@@ -93,5 +122,25 @@ pub fn walk<'t>(root: Node<'t>, mut f: impl FnMut(Node<'t>)) {
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::*;
+
+    #[test]
+    fn h_is_c_unless_cpp_shows() {
+        let dir = std::env::temp_dir().join(format!("ccp-lang-h-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let w = |n: &str, s: &str| std::fs::write(dir.join(n), s).unwrap();
+        w("a.h", "int f(void);\n");
+        w("b.h", "#pragma once\nnamespace x { int f(); }\n");
+        w("c.h", "int g(void);\n");
+        w("c.cpp", "int g() { return 0; }\n");
+        let lang = |n: &str| Lang::from_path(&dir.join(n));
+        assert_eq!((lang("a.h"), lang("b.h"), lang("c.h")), (Some(Lang::C), Some(Lang::Cpp), Some(Lang::Cpp)));
+        assert_eq!((lang("x.c"), lang("x.hpp"), lang("x.cc")), (Some(Lang::C), Some(Lang::Cpp), Some(Lang::Cpp)));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

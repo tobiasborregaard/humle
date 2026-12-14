@@ -118,10 +118,17 @@ pub fn resolve_one(query: &str, within: &Path) -> anyhow::Result<Target> {
 
 fn find(file: &Parsed, syms: &[Symbol], parents: &mut Vec<String>, segs: &[&str], out: &mut Vec<Target>) {
     for s in syms {
-        if s.name == *segs.last().unwrap() {
+        // C++ out-of-class `Foo::bar`: its own qualifiers count as parents.
+        let own: Vec<&str> = s.name.split("::").collect();
+        // A C++ constructor (`Foo::Foo`) is found only when asked for as such,
+        // so `Foo` alone means the class.
+        let owner = if own.len() > 1 { Some(own[own.len() - 2]) } else { parents.last().map(String::as_str) };
+        let ctor = owner.is_some() && owner == own.last().copied();
+        let asked_ctor = segs.len() > 1 && segs[segs.len() - 2] == segs[segs.len() - 1];
+        if own.last() == segs.last() && (!ctor || asked_ctor) {
             let quals = &segs[..segs.len() - 1];
-            let mut it = parents.iter();
-            if quals.iter().all(|q| it.any(|p| p == q)) {
+            let mut it = parents.iter().map(String::as_str).chain(own[..own.len() - 1].iter().copied());
+            if quals.iter().all(|q| it.any(|p| p == *q)) {
                 out.push(from_symbol(file, s, parents));
             }
         }
