@@ -112,7 +112,8 @@ pub fn agent() -> String {
 }
 
 /// The feed of one project: `projects/<root with / as _>.json` next to
-/// live.json, which always links to the most recently active project.
+/// live.json, which always links to the most recently active project (the
+/// view itself picks feeds by root, see `projects_json`).
 pub fn project_feed(root: &Path) -> Option<PathBuf> {
     let slug: String = root
         .display()
@@ -303,6 +304,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
         std::fs::copy(&path, &tmp_link).ok()?;
         std::fs::rename(&tmp_link, &live).ok()?;
     }
+    let _ = index_touch(&root, t);
     drop(lock);
     Some(())
 }
@@ -360,7 +362,7 @@ pub fn clear(all: bool) -> anyhow::Result<String> {
     let live = live_path().ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
     let feeds: Vec<PathBuf> = if all {
         std::fs::read_dir(live.parent().unwrap().join("projects"))
-            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect())
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name().is_some_and(|n| n != "index.json")).collect())
             .unwrap_or_default()
     } else {
         let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
@@ -380,6 +382,83 @@ pub fn clear_current() -> Option<()> {
     clear_feed(&live_path()?.canonicalize().ok()?)
 }
 
+/// The main checkout of a git worktree, whose `.git` is a file pointing at
+/// `<main>/.git/worktrees/<name>` (with a `commondir` file), else `root`.
+/// The live view shows a repo's worktrees on its one graph.
+pub fn main_checkout(root: &Path) -> PathBuf {
+    let main = || -> Option<PathBuf> {
+        let text = std::fs::read_to_string(root.join(".git")).ok()?;
+        let gitdir = root.join(text.trim().strip_prefix("gitdir:")?.trim());
+        // submodules have a gitdir file too, but no commondir
+        let common = gitdir.join(std::fs::read_to_string(gitdir.join("commondir")).ok()?.trim()).canonicalize().ok()?;
+        (common.file_name()? == ".git").then(|| common.parent().map(Path::to_path_buf))?
+    };
+    // a worktree directory that is gone: Claude Code puts them in <repo>/.claude/worktrees/<name>
+    let by_path = || -> Option<PathBuf> {
+        let s = root.to_str()?;
+        let (repo, name) = s.rsplit_once("/.claude/worktrees/")?;
+        (!name.contains('/')).then(|| PathBuf::from(repo))
+    };
+    main().or_else(by_path).unwrap_or_else(|| root.to_path_buf())
+}
+
+fn index_path() -> Option<PathBuf> {
+    Some(live_path()?.parent()?.join("projects").join("index.json"))
+}
+
+/// Records in `projects/index.json` that `root` (and its repo) just changed.
+fn index_touch(root: &Path, t: u64) -> Option<()> {
+    let path = index_path()?;
+    let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
+    lock.lock().ok()?;
+    let mut index = read_index(&path);
+    index.insert(root.display().to_string(), json!({ "repo": main_checkout(root).display().to_string(), "updated": t }));
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&index).ok()?).ok()?;
+    std::fs::rename(&tmp, &path).ok()?;
+    Some(())
+}
+
+/// root -> {repo, updated}. Without an index yet, built from the feeds.
+fn read_index(path: &Path) -> serde_json::Map<String, Value> {
+    if let Some(Value::Object(m)) = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        return m;
+    }
+    let mut m = serde_json::Map::new();
+    let feeds = std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten().map(|e| e.path());
+    for f in feeds.filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name() != path.file_name()) {
+        let Some(doc) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+        if let Some(root) = doc["root"].as_str() {
+            let repo = main_checkout(Path::new(root)).display().to_string();
+            m.insert(root.to_string(), json!({ "repo": repo, "updated": doc["updated"] }));
+        }
+    }
+    m
+}
+
+/// Every project with a feed, for the live view's project picker:
+/// `[{root, repo, updated}]`, most recent first.
+pub fn projects_json() -> Option<Vec<u8>> {
+    let path = index_path()?;
+    let mut list: Vec<Value> = read_index(&path)
+        .into_iter()
+        .filter(|(root, _)| project_feed(Path::new(root)).is_some_and(|f| f.is_file()))
+        .map(|(root, v)| json!({ "root": root, "repo": v["repo"], "updated": v["updated"] }))
+        .collect();
+    list.sort_by_key(|v| std::cmp::Reverse(v["updated"].as_u64().unwrap_or(0)));
+    serde_json::to_vec(&list).ok()
+}
+
+/// The feed file of a project root named by the live view.
+pub fn feed_for(root: &str) -> Option<PathBuf> {
+    project_feed(Path::new(root)).filter(|f| f.is_file())
+}
+
+/// The view's "clear" button for one project root.
+pub fn clear_root(root: &str) -> Option<()> {
+    clear_feed(&feed_for(root)?)
+}
+
 fn clear_feed(path: &Path) -> Option<()> {
     let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
     lock.lock().ok()?;
@@ -389,6 +468,7 @@ fn clear_feed(path: &Path) -> Option<()> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string(&doc).ok()?).ok()?;
     std::fs::rename(&tmp, path).ok()?;
+    let _ = doc["root"].as_str().map(|r| index_touch(Path::new(r), now_ms() as u64));
     Some(())
 }
 
@@ -420,6 +500,7 @@ fn prune_feed(path: &Path, idle_ms: u64) -> Option<Vec<String>> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string(&doc).ok()?).ok()?;
     std::fs::rename(&tmp, path).ok()?;
+    let _ = doc["root"].as_str().map(|r| index_touch(Path::new(r), now));
     Some(pruned)
 }
 
@@ -434,6 +515,11 @@ pub fn prune(idle_ms: u64) -> anyhow::Result<String> {
 /// The live view's "clear idle" button: every agent not active right now.
 pub fn prune_current() -> Option<Vec<String>> {
     prune_feed(&live_path()?.canonicalize().ok()?, 60_000)
+}
+
+/// The view's "clear idle" button for one project root.
+pub fn prune_root(root: &str) -> Option<Vec<String>> {
+    prune_feed(&feed_for(root)?, 60_000)
 }
 
 #[cfg(test)]
@@ -457,5 +543,26 @@ mod tests {
         assert_eq!(s[1].2, "const API_KEY: …\nlet token = …\nlet n = 1;");
         // the common indent goes, nested indent stays
         assert_eq!(s[2].2, "if a {\n    b();\n}");
+    }
+
+    #[test]
+    fn worktrees_belong_to_their_main_checkout() {
+        let tmp = std::env::temp_dir().join(format!("ccp-wt-{}", std::process::id()));
+        let main = tmp.join("repo");
+        let wt = tmp.join("wt");
+        let sub = tmp.join("sub");
+        std::fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
+        std::fs::create_dir_all(main.join(".git/modules/sub")).unwrap();
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(main.join(".git/worktrees/wt/commondir"), "../..\n").unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", main.join(".git/worktrees/wt").display())).unwrap();
+        std::fs::write(sub.join(".git"), format!("gitdir: {}\n", main.join(".git/modules/sub").display())).unwrap();
+        let main_c = main.canonicalize().unwrap();
+        assert_eq!(main_checkout(&wt), main_c);
+        assert_eq!(main_checkout(&main_c), main_c);
+        assert_eq!(main_checkout(&sub), sub, "a submodule is its own project");
+        assert_eq!(main_checkout(Path::new("/gone/repo/.claude/worktrees/agent-1")), Path::new("/gone/repo"));
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

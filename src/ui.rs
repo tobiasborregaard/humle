@@ -85,17 +85,24 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
     let mut parts = line.split_whitespace();
     let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or("/"));
     let head = method == "HEAD";
-    let path = target.split(['?', '#']).next().unwrap_or("/");
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let path = path.split('#').next().unwrap_or("/");
+    // `?root=<project root>`: one project's feed instead of the most recent one.
+    let root = query.split('&').find_map(|kv| kv.strip_prefix("root=")).map(percent_decode);
     match (method, path) {
-        ("POST", "/ccp-clear") if origin_ok => match live::clear_current() {
+        ("POST", "/ccp-clear") if origin_ok => match root.as_deref().map_or_else(live::clear_current, live::clear_root) {
             Some(()) => respond(&mut stream, "200 OK", "text/plain", b"cleared", false),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no feed", false),
         },
-        ("POST", "/ccp-prune") if origin_ok => match live::prune_current() {
+        ("POST", "/ccp-prune") if origin_ok => match root.as_deref().map_or_else(live::prune_current, live::prune_root) {
             Some(names) => respond(&mut stream, "200 OK", "text/plain", names.join(",").as_bytes(), false),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no feed", false),
         },
-        ("GET" | "HEAD", "/ccp-live.json") => match live::live_path().and_then(|p| std::fs::read(p).ok()) {
+        ("GET" | "HEAD", "/ccp-projects.json") => match live::projects_json() {
+            Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
+            None => respond(&mut stream, "404 Not Found", "text/plain", b"no projects", head),
+        },
+        ("GET" | "HEAD", "/ccp-live.json") => match root.as_deref().map_or_else(live::live_path, live::feed_for).and_then(|p| std::fs::read(p).ok()) {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no live feed yet", head),
         },
@@ -115,4 +122,25 @@ fn respond(stream: &mut TcpStream, status: &str, ctype: &str, body: &[u8], head:
         stream.write_all(body)?;
     }
     stream.flush()
+}
+
+/// `%2F` and `+` in a query value.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'%' if i + 2 < b.len() => {
+                match u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+                    Ok(v) => { out.push(v); i += 3; continue; }
+                    Err(_) => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            c => out.push(c),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }

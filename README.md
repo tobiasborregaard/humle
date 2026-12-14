@@ -222,7 +222,12 @@ events such as commits. When code is inserted, by `ccp edit`,
 `replace`/`insert` or Claude's own `Edit`/`Write`, a short popup with the new
 lines and their line numbers hangs below the file for a few seconds
 (secret-looking values hidden, never for `.env` files; the `code` checkbox
-turns it off). It is served by the binary itself (WebGPU with a
+turns it off). Git worktrees of a repo share its graph, their agents
+labelled `name ⎇ worktree`. The view stays on one repo: pick it in the
+project menu (or open `/?project=<repo path>`), or leave it on auto, which
+moves to another repo only after the shown one has been quiet for 45 s; a
+button offers any other repo that is active meanwhile. Each repo keeps its
+layout, so switching back does not reshuffle it. It is served by the binary itself (WebGPU with a
 Canvas 2D fallback, no framework). `ccp ui --ensure` starts it,
 `ccp watch` also captures changes made between calls, `ccp clear` resets
 the history, and `CCP_LIVE=0` turns it off.

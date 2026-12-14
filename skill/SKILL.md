@@ -226,7 +226,9 @@ the live feed in `~/.cache/ccp/`: the project graph, who did what, the files
 read or edited, tokens saved, and repo events (files changed, commits).
 `ccp ui --ensure` serves the view at http://localhost:6001 (`CCP_UI_PORT`;
 browsers refuse port 6000); the SessionStart hook starts it automatically.
-`ccp clear` empties this project's history (`--all`: every project).
+Worktrees of a repo show on its graph (agents as `name ⎇ worktree`); the
+view stays on one repo (menu or `/?project=<path>`; auto moves only after
+45 s of quiet). `ccp clear` empties this project's history (`--all`: every project).
 `ccp watch` streams file changes even between calls. `CCP_LIVE=0` turns the
 feed off.
 
