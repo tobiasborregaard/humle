@@ -1,0 +1,134 @@
+---
+title: Commands
+description: Every humle command and its main flags. Run humle <command> --help for the full list.
+---
+
+Every command works from the current directory and honours `.gitignore`. `hml` is a short alias for `humle`. Run `humle <command> --help` for every flag.
+
+## Understand
+
+### `humle overview`
+
+The project at a glance: git state, languages, layout, manifests, scripts, dependencies, and every dotfile and config file with its **key names only**. Values are never shown.
+
+### `humle map [PATH…]`
+
+Every file with its definitions as one-line signatures, prefixed by line number. Bodies and fields are left out.
+
+| Flag | Effect |
+|---|---|
+| `--pub` | Only public / exported symbols. |
+| `--docs` | Add the first doc-comment line of each symbol. |
+| `--limit N` | Stop after N output lines (default 400, `0` = no limit). |
+| `--generated` | Full signatures for generated files ("do not edit" headers), which are otherwise shown names-only. |
+
+The map always fits in `--limit` lines: it degrades from full signatures to top-level names, to `Type{methods}`, to one line per directory, and says so in its first line. Secret-looking constants (`API_KEY = "…"`) are masked.
+
+### `humle outline FILE…`
+
+Every symbol in the given files, fields included, with line ranges and the first doc line. `--pub` for the public API only. Capped at 400 lines with a `… N more` footer.
+
+### `humle show TARGET…`
+
+The source of definitions, with their doc comments, attributes and decorators. Several targets print one after another.
+
+| Form | Example |
+|---|---|
+| name | `humle show parse_config` |
+| method | `humle show Engine::run`, `humle show Store.save` |
+| in one file | `humle show src/engine.rs:Engine::run` |
+| file by its tail, if unique | `humle show engine.rs:Engine::run` |
+| innermost symbol at a line | `humle show src/engine.rs:120` |
+| a line range | `humle show src/engine.rs:120-160` |
+| a file or directory | `humle show src/tui` (its outline) |
+
+Up to 3 matching definitions print in full; more are listed with `file:line` (up to 30), which is often the fastest map of every layer a feature passes through. A definition you asked for by name is never cut. `--all` prints every match in full; `--in DIR` narrows the search.
+
+### `humle refs NAME…`
+
+Where identifiers are used, from the syntax tree: no hits in comments or strings, and definition lines are marked `def`. Anything with dots or spaces (`import.meta.env`) is matched as text, and a miss suggests similar names. `--in DIR` narrows it, `--limit N` caps the hits (default 80).
+
+### `humle deps [FILE]`
+
+With a file: what it imports and who imports it. Without: the whole project graph and the most-imported (hub) files. `--symbols` lists the imported names on each edge.
+
+## Change
+
+### `humle edit`
+
+Applies an edit script from stdin: `@ <target> <op> [args]` headers, each followed by the new lines. All or nothing, syntax-checked, with an impact report. See [the edit script](/docs/reference/edit/).
+
+### `humle replace TARGET`
+
+Replaces a definition (exactly what `humle show` prints, docs and attributes included) or a line range `file:A-B` with code from stdin.
+
+```sh
+humle replace Engine::run < new_run.rs
+humle replace src/lib.rs:10-14 < lines.rs
+```
+
+### `humle insert --after TARGET` / `--before TARGET`
+
+Inserts code from stdin next to a symbol, with a blank line between.
+
+```sh
+humle insert --after Engine::run < method.rs
+```
+
+`edit`, `replace` and `insert` refuse changes that add syntax errors and write nothing. `--force` writes anyway; `--dry-run` shows a compact diff instead of writing.
+
+## Check
+
+### `humle check [PATH…]`
+
+Runs every type checker and linter the project has, in parallel, and prints each finding as one line, `file:line:col CODE message`, plus the offending source line, errors first.
+
+| Flag | Effect |
+|---|---|
+| `--changed` | Warnings only for files changed since HEAD (and untracked). Errors elsewhere are still shown, because a changed struct or signature breaks its callers. |
+| `--tool NAME` | Only this tool (`tsc`, `eslint`, `cargo`, `ruff`, `mypy`, …); repeatable. |
+| `--limit N` | Findings to print (default 40); the rest are counted by code. |
+| `--warnings` | Also list warnings when there are errors. |
+
+A path filter shows only findings under those paths, and the summary says how many errors are elsewhere. A compile check is not a test run: run the tests too. See [Languages](/docs/guides/languages/) for which tools run.
+
+## Secrets
+
+### `humle env …`
+
+Manages `.env` files without ever printing a value.
+
+| Command | Does |
+|---|---|
+| `humle env` | Key names per `.env*` file, empty ones marked. |
+| `humle env check [FILE…]` | A key × file matrix: `set:A`, `empty` or `missing`. The same letter means the same value. |
+| `humle env set KEY --gen SPEC` | A random value: `hex[:bytes]`, `sha256`, `sha512`, `base64[:bytes]`, `base64url[:bytes]`, `alnum[:chars]`, `uuid`. |
+| `humle env set KEY --from FILE:KEY` | Copy a value between files. |
+| `humle env set KEY --stdin` | Read the value from stdin, for you to run, so it never passes through the chat. |
+| `humle env rename OLD NEW` | Rename, keeping the value. |
+| `humle env unset KEY` | Remove a key. |
+
+`set`, `rename` and `unset` take `--file FILE` (default `.env`); `set --if-missing` leaves an existing non-empty value alone. Permissions are kept, and new files are created `0600`.
+
+## Agents and the live view
+
+| Command | Does |
+|---|---|
+| `humle agent NAME --task "…"` | Name this session or subagent in the live view. Without a name, print the current one. |
+| `humle agent --done` | This agent is finished and leaves the view. |
+| `humle agent --prune [--idle MIN]` | Clear agents idle for MIN minutes (default 2). |
+| `humle ui [--port N] [--ensure]` | Serve the live view (default port 6001); `--ensure` starts it in the background unless it already runs. |
+| `humle watch` | Keep the feed updated with file changes and commits made between calls. |
+| `humle clear [--all]` | Clear the live view's history for this project, or every project. |
+| `humle hook install` / `uninstall` | Add or remove the Claude Code hooks in `~/.claude/settings.json`. |
+
+See [Several agents](/docs/guides/agents/) and [Live view](/docs/guides/live-view/).
+
+## Environment
+
+| Variable | Effect |
+|---|---|
+| `HUMLE_AGENT` | The agent name for this call (subagents put it before every command). |
+| `HUMLE_UI_PORT` | The live view's port (default 6001). |
+| `HUMLE_LIVE=0` | Turn the live feed off. |
+| `COMPLETE=zsh` / `bash` | Print the shell completion script: `source <(COMPLETE=zsh humle)`. |

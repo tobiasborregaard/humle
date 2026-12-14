@@ -1,0 +1,66 @@
+---
+title: The edit script
+description: humle edit applies many symbol-anchored edits across files in one call, all or nothing, and lists what the change breaks.
+---
+import { Aside } from '@astrojs/starlight/components';
+
+For an agent, output tokens are the expensive ones, and a classic find-and-replace edit repeats old code just to find its place. `humle edit` sends **only the new lines**: each edit is anchored by a symbol and a short marker, and a whole step's edits, across files, go in one call.
+
+```sh
+humle edit <<'EOF'
+@ model.rs:Status end
+pub path: String,
+@ engine.rs:Engine::sync after "let cfg ="
+let retries = cfg.retries;
+@ Engine::sync sub "timeout: 5" "timeout: 30"
+@ Engine::sync delete "dbg!("
+EOF
+```
+```
+src/model.rs: 1 edit, +1 -0 (line 3)
+src/engine.rs: 3 edits, +2 -2 (lines 6-7)
+syntax ok
+may need updating: 1 struct literal of Status (fields +path)
+  src/main.rs:5  let s = Status { name: "a".into() };
+```
+
+## Headers
+
+Each edit starts with a header line, `@ <target> <op> [args]`, and its body is every line up to the next `@ ` header.
+
+**Target:** anything `humle show` takes (`Name`, `Type::method`, `file:Name`, `engine.rs:Name`), or a file path for the whole file.
+
+| Op | Body | Puts the body… |
+|---|---|---|
+| `end` | yes | after the last member or statement (a new field, method or statement). For a file: at the end. |
+| `start` | yes | before the first member or statement. For a file: after the imports. |
+| `after "marker"` | yes | after the line containing the marker. |
+| `before "marker"` | yes | before the line containing the marker. |
+| `replace "marker"` | yes | instead of the line containing the marker. |
+| `delete "marker"` | no | (deletes the line containing the marker) |
+| `sub "old" "new"` | no | (replaces the text `old`, which must occur once in the symbol, with `new`) |
+
+A **marker** is a short piece of **one** line, unique inside the symbol. If it matches nothing or several lines, humle lists the candidates and writes nothing. Write `\"` for a quote inside a marker.
+
+## Bodies
+
+- Write bodies at **column 0**: they are re-indented to fit where they land.
+- A leading empty body line gives a blank line before the inserted code.
+- A body line that really starts with `@ ` is written `\@ `.
+- `end` of a function goes before its closing brace, after any tail expression. To add a statement before `Ok(x)`, use `before "Ok(x)"`.
+
+## All or nothing
+
+Every edit is resolved and applied in memory first. Each touched file is re-parsed, and if any edit fails or adds a syntax error, **nothing is written**. `--force` writes anyway; `--dry-run` prints a compact diff instead.
+
+The output is one line per file plus any `may need updating:` lines. Trust it: there is no need to read the file again.
+
+## The impact report
+
+When an edit changes a struct's fields or a function's parameters, the output ends with `may need updating:` and the struct literals or call sites that no longer fit, test fixtures included, each with its source line. Fix those in the next `humle edit`, then run `humle check`, then the tests. No such lines means nothing else needs the change.
+
+`humle replace` and `humle insert` give the same report.
+
+<Aside type="tip">
+Avoid sed or Python find-and-replace scripts, and edit tools that need long "old" text: both repeat code you didn't change. Never read a file just to edit it: `humle show` the symbol, then edit it.
+</Aside>

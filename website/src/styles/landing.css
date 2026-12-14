@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+
+/* Same switch as Starlight: <html data-theme="light|dark">, chosen by the visitor or the OS. */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+@theme {
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	--color-honey: #f2a516;
+	--color-honey-hover: #e09500;
+	--color-honey-dark: #f8b733;
+	--color-honey-soft: #fef0cf;
+	--color-honey-soft-dark: #2e1f08;
+	--color-honey-text: #a35f00;
+	--color-honey-text-dark: #f8b733;
+	--color-lily: #6a46f5;
+	--color-lily-text: #5131d6;
+	--color-lily-text-dark: #b4a4ff;
+	--color-ink: #15151d;
+	--color-ink-2: #3f3f4e;
+	--color-mute: #5f5f72;
+	--color-bg: #f6f6f9;
+	--color-line: #e4e4ec;
+	--color-night: #0d0d12;
+	--color-night-2: #15151c;
+	--color-night-3: #1b1b24;
+	--color-night-line: #272733;
+	--color-moon: #ececf3;
+	--color-moon-2: #c5c5d3;
+	--color-moon-mute: #a3a3b8;
+}
+
+@layer base {
+	html { color-scheme: light; scroll-behavior: smooth; }
+	html[data-theme='dark'] { color-scheme: dark; }
+	@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+	body { @apply bg-bg text-ink antialiased dark:bg-night dark:text-moon; }
+	:focus-visible { outline: 2px solid var(--color-honey); outline-offset: 2px; border-radius: 4px; }
+	a { @apply text-honey-text underline decoration-1 underline-offset-2 hover:decoration-2 dark:text-honey-text-dark; }
+	code { @apply font-mono text-[0.9em]; }
+	section[id] { scroll-margin-top: 5rem; }
+}
+
+@layer components {
+	.wrap { @apply mx-auto w-full max-w-6xl px-4 sm:px-6; }
+	.btn { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold no-underline transition-colors hover:no-underline; }
+	.btn-primary { @apply bg-honey text-night hover:bg-honey-hover; }
+	.btn-ghost { @apply border border-line bg-white text-ink hover:border-honey/60 dark:border-night-line dark:bg-night-2 dark:text-moon; }
+	.card { @apply rounded-2xl border border-line bg-white p-5 dark:border-night-line dark:bg-night-2; }
+	.eyebrow { @apply text-xs font-bold tracking-[0.14em] text-honey-text uppercase dark:text-honey-text-dark; }
+	.h2 { @apply text-2xl font-bold tracking-tight sm:text-3xl; }
+	.lead { @apply text-base text-ink-2 sm:text-lg dark:text-moon-2; }
+	.term { @apply overflow-hidden rounded-xl border border-night-line bg-night-2 text-moon shadow-[0_20px_50px_-20px_rgb(40_25_0/0.45)]; }
+	.term-bar { @apply flex items-center gap-1.5 border-b border-night-line px-3.5 py-2.5 text-xs text-moon-mute; }
+	.term-bar i { @apply size-2.5 rounded-full bg-[#363645]; }
+	.chip { @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-ink-2 dark:border-night-line dark:bg-night-2 dark:text-moon-2; }
+}

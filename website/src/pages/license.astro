@@ -1,0 +1,33 @@
+---
+import fs from 'node:fs';
+import path from 'node:path';
+import Landing from '../layouts/Landing.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import BrbbMark from '../components/BrbbMark.astro';
+import { SITE } from '../lib/site';
+
+// The repo's LICENSE is the single source; every download ships the same file.
+const text = fs.readFileSync(path.join(process.cwd(), '..', 'LICENSE'), 'utf8');
+---
+<Landing title="License · humle" description={`humle by brbb is free software under the ${SITE.licenseName}.`}>
+	<SiteHeader />
+	<main id="main" class="wrap py-12 sm:py-16"><div class="mx-auto max-w-3xl">
+		<p class="m-0 text-sm text-mute dark:text-moon-mute">humle by <BrbbMark /></p>
+		<h1 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">GNU GPL, version 3 or later</h1>
+		<p class="mt-4 text-lg text-ink-2 dark:text-moon-2">
+			humle is free software. You can use it, study it, change it and share it, at home and at work, on as many machines as you like. In short:
+		</p>
+		<ul class="mt-4 grid gap-2 sm:grid-cols-2">
+			<li class="card p-4"><b class="text-ink dark:text-moon">Yes:</b> use it personally and commercially, on any code base, and copy it inside your organisation.</li>
+			<li class="card p-4"><b class="text-ink dark:text-moon">Share alike:</b> if you distribute humle or a modified version, share its source under the same license.</li>
+			<li class="card p-4"><b class="text-ink dark:text-moon">Yours:</b> your code is never sent anywhere. humle runs locally and its live view listens on localhost only.</li>
+			<li class="card p-4"><b class="text-ink dark:text-moon">Open source inside:</b> tree-sitter grammars and other crates keep their own licenses.</li>
+		</ul>
+		<p class="mt-6 text-sm text-mute dark:text-moon-mute">
+			The full text below is what applies. Questions: <a href={`mailto:${SITE.email}`}>{SITE.email}</a>.
+		</p>
+		<pre class="card mt-4 overflow-x-auto p-5 text-[13px] leading-relaxed whitespace-pre-wrap">{text}</pre>
+	</div></main>
+	<SiteFooter />
+</Landing>

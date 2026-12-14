@@ -1,0 +1,95 @@
+---
+title: Install
+description: Install humle on Linux, macOS or WSL with one command, by hand with a checksum, or from source, and how to upgrade and uninstall.
+---
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+humle is a single binary with no runtime. Builds are published for **Linux** (x86-64 and ARM64, static) and **macOS** (Intel and Apple Silicon). On **Windows**, use it inside WSL with the Linux binary.
+
+## One command
+
+```sh
+curl -fsSL https://humle.brbb.dk/install.sh | sh
+```
+
+The [script](https://humle.brbb.dk/install.sh) (read it first if you like):
+
+1. detects your OS and CPU and finds the latest version on `https://dl.brbb.dk/humle/`;
+2. downloads `humle_<version>_<os>_<arch>.tar.gz` and its `.sha256`, and refuses to continue on a checksum mismatch;
+3. installs the `humle` binary and its `hml` alias;
+4. installs the Claude Code skill to `~/.claude/skills/humle/` and the hooks in `~/.claude/settings.json` (a backup is kept).
+
+Run it again at any time to update. Pass options through `sh -s --`:
+
+```sh
+curl -fsSL https://humle.brbb.dk/install.sh | sh -s -- --version 0.1.0
+curl -fsSL https://humle.brbb.dk/install.sh | sh -s -- --dir ~/bin
+```
+
+Run `sh install.sh --help` for every option, including one that skips the hooks.
+
+## Manual download
+
+Every release on `dl.brbb.dk` has one archive per platform, a `.sha256` file next to each, and a `SHA256SUMS` file for the whole version. The [downloads list](/#downloads) on the home page shows the current files.
+
+<Tabs>
+<TabItem label="Linux">
+```sh
+V=0.1.0; A=x86_64            # or aarch64
+curl -fLO https://dl.brbb.dk/humle/$V/humle_${V}_linux_${A}.tar.gz
+curl -fLO https://dl.brbb.dk/humle/$V/humle_${V}_linux_${A}.tar.gz.sha256
+sha256sum -c humle_${V}_linux_${A}.tar.gz.sha256
+tar -xzf humle_${V}_linux_${A}.tar.gz
+install -m 755 humle ~/.local/bin/humle
+```
+</TabItem>
+<TabItem label="macOS">
+```sh
+V=0.1.0; A=aarch64           # Apple Silicon; x86_64 for Intel
+curl -fLO https://dl.brbb.dk/humle/$V/humle_${V}_darwin_${A}.tar.gz
+curl -fLO https://dl.brbb.dk/humle/$V/humle_${V}_darwin_${A}.tar.gz.sha256
+shasum -a 256 -c humle_${V}_darwin_${A}.tar.gz.sha256
+tar -xzf humle_${V}_darwin_${A}.tar.gz
+install -m 755 humle ~/.local/bin/humle
+```
+</TabItem>
+</Tabs>
+
+Then add the Claude Code hooks with `humle hook install`, and copy the skill from the archive to `~/.claude/skills/humle/SKILL.md` (see [Claude Code](/docs/guides/claude-code/)).
+
+## Windows (WSL)
+
+humle runs inside WSL 1 and WSL 2 with the Linux binary. Install it in the same distribution as Claude Code, using the one-line command above. Keep your repos in the Linux file system (`~/code`) rather than under `/mnt/c`: walking and parsing are much faster there. The [live view](/docs/guides/live-view/) opens in your Windows browser at `http://localhost:6001`, because WSL 2 forwards `localhost`.
+
+## From source
+
+You need a Rust toolchain (edition 2024, Rust 1.85 or newer) and git:
+
+```sh
+git clone git@github.com:tobiasborregaard/ccp.git humle
+cd humle
+./install.sh            # binary to ~/.cargo/bin, skill, hooks
+./install.sh --check    # installed vs source version
+./install.sh --no-hooks # binary and skill only
+```
+
+## Tab completion
+
+Completion knows your symbols, so `humle show Eng<Tab>` offers `Engine`, `Engine::run` and so on:
+
+```sh
+source <(COMPLETE=zsh humle)     # in ~/.zshrc
+source <(COMPLETE=bash humle)    # in ~/.bashrc
+```
+
+## Uninstall
+
+```sh
+humle hook uninstall                          # removes the hooks from ~/.claude/settings.json
+rm -rf ~/.claude/skills/humle ~/.cache/humle  # the skill and the live view's history
+rm "$(command -v humle)" "$(command -v hml)"
+```
+
+<Aside title="Coming from ccp?">
+humle used to be called **ccp**. `ccp` keeps working as an alias for one release, and the live view's history moves from `~/.cache/ccp` to `~/.cache/humle`.
+</Aside>

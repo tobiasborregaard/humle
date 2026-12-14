@@ -1,0 +1,39 @@
+---
+title: humle documentation
+description: humle gives Claude Code maps, outlines, single definitions, references and one-line checks instead of whole files, and edits code by symbol name.
+---
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
+
+humle (Danish for bumblebee, said *HUM-leh*) is a small Rust CLI for AI coding agents, and for you. It parses your code with tree-sitter and answers the questions an agent keeps asking, in compact, line-numbered text instead of whole files:
+
+- **what is in this repo?** `humle overview`, `humle map`, `humle outline`
+- **where is this defined?** `humle show Engine::run`
+- **who uses it?** `humle refs Engine`, `humle deps src/engine.rs`
+- **did my change break anything?** `humle check --changed`
+
+It also **edits code by symbol name** (`humle edit`, `replace`, `insert`) and lists what a change breaks, and it manages **`.env` files without a single secret value** entering the conversation. A **live view** at `http://localhost:6001` shows every agent at work.
+
+Like a bumblebee, it visits every file and carries only what matters. On a real 2.4 MB project, the whole repo maps to 17 KB, and one method is 2 KB instead of a 217 KB file.
+
+`hml` is a short alias for `humle`. Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java and C#.
+
+## Where to start
+
+<CardGrid>
+	<LinkCard title="Install" href="/docs/getting-started/install/" description="One command on Linux, macOS or WSL: the binary, the skill and the hooks." />
+	<LinkCard title="Quick start" href="/docs/getting-started/quick-start/" description="Find your way around a repo, change it and check it, in five minutes." />
+	<LinkCard title="Claude Code" href="/docs/guides/claude-code/" description="The skill, the hooks, and what they change in a session." />
+	<LinkCard title="Command reference" href="/docs/reference/commands/" description="Every humle command and its flags." />
+	<LinkCard title="The edit script" href="/docs/reference/edit/" description="Symbol-anchored edits, all or nothing, with an impact report." />
+	<LinkCard title="Live view" href="/docs/guides/live-view/" description="A live graph of the project and the agents working on it." />
+</CardGrid>
+
+## How it works
+
+- **Parsing:** tree-sitter grammars for every supported language. Files are walked with `.gitignore` honoured and parsed in parallel.
+- **Symbols:** one extractor turns every syntax tree into nested definitions with byte and line ranges, doc comments, attributes and decorators. `map`, `outline`, `show`, `replace` and `insert` all work from that.
+- **References:** identifier nodes only, never comments or strings. They match by name, not by resolved binding.
+- **Dependencies:** the imports of each language (`mod`/`use`, relative and aliased TS imports, Python imports, `#include`, Java `import`, C# `using`).
+- **Edits:** the new file is re-parsed before it is written. An edit that adds syntax errors is refused unless you pass `--force`.
+
+Everything runs locally. humle sends nothing anywhere, and the live view listens on localhost.

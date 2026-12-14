@@ -1,0 +1,52 @@
+---
+title: FAQ
+description: Common questions about humle, its name, its token savings, privacy, languages and platforms.
+---
+
+## What does "humle" mean?
+
+It is Danish for **bumblebee** (and for hops), said *HUM-leh*. A bumblebee is the most efficient forager in the garden: it visits many flowers quickly, takes only the nectar and flies home. humle does the same with code: it visits the repo and brings back only the symbol, line range or finding that is needed. It is the sibling of [lily](https://lily.brbb.dk), readable CI/CD from the same garden: the bee visits the lily.
+
+## Is it the same tool as ccp?
+
+Yes. humle used to be called `ccp`. The `ccp` command stays as an alias for one release, and the live view's history moves from `~/.cache/ccp` to `~/.cache/humle`.
+
+## How many tokens does it save?
+
+It depends on the question. On a real 2.4 MB Rust and JavaScript project, the whole project maps to 17 KB (0.7%), the outline of a 217 KB file is 22 KB, one method is 2 KB instead of the whole file, every use of a type across 10 files is 3 KB, and a clean `humle check` is 17 bytes. Fewer tokens also means fewer turns, because an exact symbol and its line range answer the question directly. The [live view](/docs/guides/live-view/) shows the running total for your own sessions.
+
+## Does it send my code anywhere?
+
+No. humle runs locally and has no network features. The live view is served by the binary on localhost. Secret values in `.env` files are never printed, and secret-looking constants are masked in `map` and hidden in the live view's popups.
+
+## Does it need Claude Code?
+
+No. It is a plain CLI, so any agent that can run shell commands, or you, can use it. The [skill and hooks](/docs/guides/claude-code/) make Claude Code use it without being asked.
+
+## Why was my `Read` turned back?
+
+With the hooks installed, a whole-file `Read` of a source file over 300 lines is sent back **once** with a pointer to `humle outline` and `humle show`. Reading again, or reading with offset and limit, goes through. It is a nudge, not a wall.
+
+## Which languages are supported?
+
+Rust, TypeScript/JavaScript, Python, C, C++, Java and C#. Go, PHP, Ruby and Zig are coming. See [Languages](/docs/guides/languages/).
+
+## Does it work on Windows?
+
+Yes, inside WSL, with the Linux binary. Install it in the same distribution as Claude Code. There is no native Windows build.
+
+## `refs` found an unrelated method with the same name
+
+`refs` matches by name, not by resolved binding, so two unrelated `run` methods share hits. Narrow it with `--in DIR`, or use a qualified target such as `humle show engine.rs:Engine::run`.
+
+## `humle check` says "no checkers found"
+
+humle runs the tools your project already has: `cargo`, `tsc` and `eslint` from `node_modules/.bin`, `ruff` and `mypy` from the virtualenv, `clang-tidy`/`clang`/`gcc`, Gradle/Maven/`javac`, and `dotnet`. Install the tool, or the project's dependencies, and run it again.
+
+## What license is it under?
+
+The [GPL, version 3 or later](/license/). You can use, study, change and share humle freely. If you distribute it or a modified version, share the source under the same license.
+
+## How do I report a bug?
+
+See [Support](/support/), or email info@brbb.dk with the command, its output and `humle --version`.
