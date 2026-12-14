@@ -25,6 +25,10 @@ tree-sitter-c-sharp = "=0.23.1"
 clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
 tree-sitter-java = "0.23"
 
+[workspace]
+members = [".", "xtask"]
+
+# Release builds (`cargo xtask dist`): fat LTO, one codegen unit; xtask strips symbols.
 [profile.release]
 lto = true
 codegen-units = 1

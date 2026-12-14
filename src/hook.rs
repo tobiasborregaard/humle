@@ -245,14 +245,45 @@ fn post_tool(input: &Value) {
 
 /* ---------------- settings.json ---------------- */
 
-fn install(add: bool) -> anyhow::Result<String> {
+/// The skill shipped with this binary, so a downloaded release can install it.
+const SKILL_MD: &str = include_str!("../skill/SKILL.md");
+
+fn claude_dir() -> anyhow::Result<PathBuf> {
+    if let Some(d) = std::env::var_os("CLAUDE_CONFIG_DIR") {
+        return Ok(PathBuf::from(d));
+    }
     let home = std::env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("HOME is not set"))?;
-    let dir = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(home).join(".claude"));
+    Ok(PathBuf::from(home).join(".claude"))
+}
+
+/// `ccp setup`: writes the embedded SKILL.md (+ VERSION) to
+/// ~/.claude/skills/ccp (or $CLAUDE_SKILLS_DIR/ccp) and installs the hooks.
+pub fn setup(hooks: bool, uninstall: bool) -> anyhow::Result<String> {
+    let skills = std::env::var_os("CLAUDE_SKILLS_DIR").map(PathBuf::from).map_or_else(|| claude_dir().map(|d| d.join("skills")), Ok)?;
+    let dir = skills.join("ccp");
+    if uninstall {
+        let mut out = install(false)?;
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir)?;
+        }
+        out.push_str(&format!("skill removed from {}\n", dir.display()));
+        return Ok(out);
+    }
+    std::fs::create_dir_all(&dir)?;
+    std::fs::write(dir.join("SKILL.md"), SKILL_MD)?;
+    std::fs::write(dir.join("VERSION"), format!("{}\n", env!("CARGO_PKG_VERSION")))?;
+    let mut out = format!("skill -> {} (new Claude Code sessions pick it up)\n", dir.join("SKILL.md").display());
+    out.push_str(&if hooks { install(true)? } else { "hooks skipped (--no-hooks)\n".into() });
+    Ok(out)
+}
+fn install(add: bool) -> anyhow::Result<String> {
+    let dir = claude_dir()?;
     let path = dir.join("settings.json");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".into());
     let mut settings: Value = serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("{} is not valid JSON: {e}", path.display()))?;
     let exe = std::env::current_exe()?.display().to_string();
-    let ours = |cmd: &str| cmd.contains("ccp hook ") || cmd.contains("/ccp hook ");
+    // Also match this binary's own path: a release may install it under another name.
+    let ours = |cmd: &str| cmd.contains("ccp hook ") || cmd.starts_with(&format!("{exe} hook "));
 
     let hooks = settings
         .as_object_mut()

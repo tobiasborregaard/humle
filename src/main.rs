@@ -217,6 +217,15 @@ enum Cmd {
     /// Claude Code hooks: session-start, pre-tool, post-tool, or install /
     /// uninstall them in ~/.claude/settings.json.
     Hook { event: String },
+    /// Install (or update) the Claude Code skill (SKILL.md, embedded in this
+    /// binary) and the hooks; `--no-hooks` skips the hooks, `--uninstall`
+    /// removes both.
+    Setup {
+        #[arg(long)]
+        no_hooks: bool,
+        #[arg(long, conflicts_with = "no_hooks")]
+        uninstall: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -290,6 +299,7 @@ fn main() {
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
         Cmd::Clear { all } => live::clear(all),
+        Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
             let port = port.unwrap_or_else(ui::port);
@@ -312,7 +322,7 @@ fn main() {
             let _ = std::io::stdout().lock().write_all(out.as_bytes());
             let _ = std::io::stdout().flush();
             // not activity: plumbing, pruning, and `ccp agent` asking for the name
-            let quiet = matches!(name.as_str(), "hook" | "ui" | "watch" | "clear")
+            let quiet = matches!(name.as_str(), "hook" | "ui" | "watch" | "clear" | "setup")
                 || args.iter().any(|a| a == "--prune")
                 || (name == "agent" && args.len() == 1);
             if !quiet {
