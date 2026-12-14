@@ -1,6 +1,6 @@
 ---
 name: ccp
-description: Token-efficient code understanding, editing and checking with the `ccp` CLI (Rust, TypeScript/JavaScript, Python, C, C++), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`ccp check`), work split across several agents (`ccp agent`), and any work that touches .env / secrets (names only, never values).
+description: Token-efficient code understanding, editing and checking with the `ccp` CLI (Rust, TypeScript/JavaScript, Python, C, C++, Java, C#), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`ccp check`), work split across several agents (`ccp agent`), and any work that touches .env / secrets (names only, never values).
 ---
 
 # ccp: structure first, bodies second
@@ -154,7 +154,7 @@ yourself, run:
 ```bash
 ccp check                 # every checker the project has, in parallel
 ccp check --changed       # findings in files changed since HEAD, plus errors anywhere (a change breaks callers)
-ccp check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy, clang-tidy, clang, gcc)
+ccp check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy, pyright, gradle, maven, javac, dotnet, clang-tidy, clang, gcc)
 ccp check src/pages/ai    # only findings under these paths
 ```
 
@@ -243,9 +243,9 @@ feed off.
 
 ## Limits
 
-- Languages: Rust, TS/JS, Python, C, C++ (`.h` is C unless a same-named
-  `.cpp` sits next to it or it uses classes/namespaces/templates). Other
-  files: fall back to Read/Grep.
+- Languages: Rust, TS/JS, Python, C, C++, Java, C# (`.h` is C unless a
+  same-named `.cpp` sits next to it or it uses classes/namespaces/templates).
+  Other files: fall back to Read/Grep.
 - `refs` matches identifier text (or plain text for dotted names), not
   resolved bindings, and never strings or comments: use Grep for routes,
   keys and messages.
@@ -254,6 +254,8 @@ feed off.
   show. `Grep -n` the route or string and `Read` that line range.
 - Rust `deps` follows `mod` and `use crate::/self::/super::/<workspace crate>::`,
   not inline paths. TS follows relative, `@/` and `~/` imports, and `src/`.
+  Java follows `import`s and same-package class names; overloaded methods
+  get no `may need updating` hints.
   C/C++ follows `#include "..."` (file dir, parents, `include/`, `src/`),
   never `<system>` headers.
 - C/C++: out-of-class `Foo::bar` definitions show up as `Foo::bar`; a

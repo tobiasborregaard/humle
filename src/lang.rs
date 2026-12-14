@@ -12,6 +12,8 @@ pub enum Lang {
     Python,
     C,
     Cpp,
+    CSharp,
+    Java,
 }
 
 impl Lang {
@@ -24,6 +26,8 @@ impl Lang {
             "c" => Lang::C,
             "h" => return Some(header_lang(path)),
             "cc" | "cpp" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "ipp" | "tpp" | "inl" => Lang::Cpp,
+            "cs" => Lang::CSharp,
+            "java" => Lang::Java,
             _ => return None,
         })
     }
@@ -36,6 +40,8 @@ impl Lang {
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::C => tree_sitter_c::LANGUAGE.into(),
             Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
+            Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
         }
     }
 

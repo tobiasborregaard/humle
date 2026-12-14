@@ -71,11 +71,17 @@ impl Shapes {
         }
     }
 
-    /// C++ overloads share a key: their arity cannot be compared by name.
-    pub(super) fn drop_overloads(&mut self) {
-        let funcs = std::mem::take(&mut self.funcs);
-        let overloaded = |f: &Func| funcs.iter().any(|g| g.key() == f.key() && (g.params.len(), g.required) != (f.params.len(), f.required));
-        self.funcs = funcs.iter().filter(|f| !overloaded(f)).cloned().collect();
+    /// A prototype and its definition are one function: keep the first.
+    /// Real C++ overloads (other arity) stay, and are then skipped as such.
+    pub(super) fn dedup_declarations(&mut self) {
+        let mut kept: Vec<Func> = Vec::new();
+        for f in std::mem::take(&mut self.funcs) {
+            let same = |g: &Func| g.key() == f.key() && (g.params.len(), g.required, g.variadic) == (f.params.len(), f.required, f.variadic);
+            if !kept.iter().any(same) {
+                kept.push(f);
+            }
+        }
+        self.funcs = kept;
     }
 }
 

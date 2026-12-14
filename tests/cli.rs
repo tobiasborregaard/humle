@@ -55,7 +55,7 @@ fn map_typescript_and_python() {
     has(&ts, "  15 type Big = { alpha, beta, gamma, delta, epsilon, zeta }");
     has(&ts, "    8 render(v: number): string");
     let py = ccp(&["map", "py"]);
-    has(&py, "  7 def handle(user: U) -> str");
+    has(&py, "  7 @decorator def handle(user: U) -> str");
     has(&py, "    4 def __init__(self, name)");
 }
 
@@ -648,7 +648,7 @@ fn c_map_outline_show_refs_and_deps() {
     has(&out, "    // Appends a value; returns the new length.");
 
     // the prototype and the definition
-    let out = ccp(&["show", "list_push"]);
+    let out = ccp(&["show", "list_push", "--in", "c"]);
     assert!(out.contains("== c/include/list.h:22-23 list_push (fn)") && out.contains("== c/src/list.c:12-17 list_push (fn)"), "{out}");
     let out = ccp(&["refs", "List", "--in", "c"]);
     has(&out, "  18 def: } List;");
@@ -668,10 +668,10 @@ fn cpp_classes_namespaces_and_out_of_class_methods() {
     has(&out, "    28-31 template <typename T> T square(T x)");
 
     // `Circle::area` is declared in the header and defined in the .cpp
-    let out = ccp(&["show", "shape.cpp:Circle::area"]);
+    let out = ccp(&["show", "shape.cpp:Circle::area", "--in", "cpp"]);
     assert_eq!(out, "== cpp/src/shape.cpp:9-12 geo::Circle::area (method)\n// Pi r squared.\ndouble Circle::area() const {\n    return 3.14159 * square(r_);\n}\n");
     // the class, not its constructors
-    let out = ccp(&["show", "Circle"]);
+    let out = ccp(&["show", "Circle", "--in", "cpp"]);
     assert!(out.starts_with("== cpp/src/shape.h:18-26 geo::Circle (class)\n"), "{out}");
     let out = ccp(&["refs", "area", "--in", "cpp"]);
     has(&out, "  10 def: double Circle::area() const {");
@@ -718,4 +718,138 @@ fn check_runs_a_c_compiler_on_c_projects() {
     std::fs::write(dir.join("a.c"), "int f(void) {\n    return missing;\n}\n").unwrap();
     let (_, out, err) = run_in(&dir, &["check"], "", &[]);
     assert!(out.contains("1 error") && out.contains("a.c:2:12 ") && out.contains("    | return missing;"), "{out}{err}");
+}
+
+#[test]
+fn csharp_map_outline_show_and_refs() {
+    let out = ccp(&["map", "cs"]);
+    has(&out, "  1 namespace Acme.Models");
+    has(&out, "  6 public record User(string Name, int Age = 0)");
+    has(&out, "    16 T? Find(string name)");
+    has(&out, "  4 namespace Acme.Services");
+    has(&out, "  10 public partial class UserService : IRepo<User>");
+    has(&out, "    16 public string Label { get; set; } = \"users\"");
+    has(&out, "    18 public UserService(string label)");
+    has(&out, "      39 public int Total { get; init; }");
+    has(&out, "  43 public partial class UserService");
+    assert!(!out.contains("_users = new()"), "fields stay out of the map:\n{out}");
+    assert!(!ccp(&["map", "--pub", "cs"]).contains("Score"));
+
+    let out = ccp(&["outline", "cs/src/Services/UserService.cs"]);
+    has(&out, "    // Keeps users in memory.");
+    has(&out, "    12 private readonly Dictionary<string, User> _users = new()");
+    has(&out, "    24-27 public User? Find(string name)");
+
+    let out = ccp(&["show", "UserService.Find", "Stats"]);
+    assert!(out.contains("== cs/src/Services/UserService.cs:23-27 UserService::Find (method)\n        /// <summary>Looks a user up by name.</summary>"), "{out}");
+    assert!(out.contains("UserService::Stats (class)"), "{out}");
+    let out = ccp(&["show", "cs/src/Services/UserService.cs:10"]);
+    assert!(out.contains("[Serializable]") && out.contains("UserService (class)"), "{out}");
+
+    let out = ccp(&["refs", "User", "--in", "cs"]);
+    has(&out, "  6 def: public record User(string Name, int Age = 0);");
+    has(&out, "  11: svc.Save(new User(\"ada\", 36));");
+}
+
+#[test]
+fn csharp_deps_through_namespaces() {
+    let out = ccp(&["deps", "--root", "cs"]);
+    has(&out, "  src/Program.cs -> src/Models/User.cs, src/Services/UserService.cs");
+    has(&out, "  src/Services/UserService.cs -> src/Models/User.cs");
+}
+
+#[test]
+fn csharp_edits_and_impact() {
+    let dir = scratch("cs");
+    let models = "namespace App;\n\npublic record Point(int X, int Y);\n\npublic enum Color\n{\n    Red,\n    Green\n}\n";
+    let main = "namespace App;\n\nclass Main\n{\n    static int Sum(int a, int b) => a + b;\n\n    void Run()\n    {\n        var p = new Point(1, 2);\n        Sum(p.X, p.Y);\n    }\n}\n";
+    std::fs::write(dir.join("Models.cs"), models).unwrap();
+    std::fs::write(dir.join("Main.cs"), main).unwrap();
+
+    let script = "@ Color end\nBlue\n@ Main.Run end\nvar c = Color.Blue;\n@ Point sub \"int Y\" \"int Y, int Z\"\n@ Main.Sum sub \"int b\" \"int b, int c\"\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 construction of Point (fields +Z)") && out.contains("Main.cs:9"), "{out}");
+    assert!(out.contains("call of Main::Sum ((a, b) -> (a, b, c))") && out.contains("Main.cs:10"), "{out}");
+    let models = std::fs::read_to_string(dir.join("Models.cs")).unwrap();
+    assert!(models.contains("    Green,\n    Blue\n}"), "{models}");
+    assert!(std::fs::read_to_string(dir.join("Main.cs")).unwrap().contains("        Sum(p.X, p.Y);\n        var c = Color.Blue;\n    }"));
+
+    let (ok, _, err) = run_in(&dir, &["replace", "Main.Sum"], "    static int Sum(int a {", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+}
+
+#[test]
+fn java_map_outline_show_refs() {
+    let map = ccp(&["map", "java"]);
+    has(&map, "  6 public class User");
+    has(&map, "    17 public String toString()");
+    has(&map, "      28 ADMIN");
+    has(&map, "  4 public record Point(int x, int y)");
+    has(&map, "  6 public @interface Audited");
+    has(&map, "    8 String value() default \"\"");
+    let pubs = ccp(&["map", "--pub", "java"]);
+    assert!(!pubs.contains("static class Cache") && pubs.contains("double area()"), "{pubs}");
+    let out = ccp(&["outline", "java/src/main/java/com/example/model/User.java"]);
+    has(&out, "    8 private final String name");
+    has(&out, "      // Creates a user.");
+    // `User` is the class, `User::User` its constructor.
+    let show = ccp(&["show", "User", "--in", "java"]);
+    assert!(show.starts_with("== java/src/main/java/com/example/model/User.java:5-41 User (class)"), "{show}");
+    let show = ccp(&["show", "User::User", "User.toString", "--in", "java"]);
+    assert!(show.contains("User::User (ctor)") && show.contains("    @Override\n    public String toString()"), "{show}");
+    let refs = ccp(&["refs", "roles", "--in", "java"]);
+    assert!(refs.starts_with("1 refs in 1 file"), "{refs}");
+}
+
+#[test]
+fn deps_java_imports_wildcards_and_same_package() {
+    let out = ccp(&["deps", "--root", "java"]);
+    has(&out, "  src/main/java/com/example/App.java -> src/main/java/com/example/model/Point.java, src/main/java/com/example/model/User.java, src/main/java/com/example/util/Strings.java");
+    has(&out, "  src/main/java/com/example/util/Strings.java -> src/main/java/com/example/model/User.java");
+}
+
+#[test]
+fn java_edit_and_impact() {
+    let dir = scratch("java");
+    let src = dir.join("src/main/java/p");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(dir.join("pom.xml"), "<project/>").unwrap();
+    std::fs::write(src.join("A.java"), "package p;\n\npublic class A {\n    public enum E { X, Y }\n\n    public int f(int a) {\n        return a;\n    }\n}\n").unwrap();
+    std::fs::write(src.join("B.java"), "package p;\n\nclass B {\n    int g(A a) {\n        return a.f(1);\n    }\n}\n").unwrap();
+    let script = "@ A end\nint h() { return 0; }\n@ A::E end\nZ\n@ A::f before \"return a\"\na++;\n";
+    let (ok, _, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    let a = std::fs::read_to_string(src.join("A.java")).unwrap();
+    assert!(a.contains("        a++;\n        return a;") && a.contains("X, Y,\n        Z\n    }") && a.ends_with("    int h() { return 0; }\n}\n"), "{a}");
+    let (ok, out, err) = run_in(&dir, &["replace", "A::f"], "    public int f(int a, int b) {\n        return a + b;\n    }\n", &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 call of A::f ((a) -> (a, b))") && out.contains("B.java:5"), "{out}");
+}
+
+#[test]
+fn python_fields_decorators_async_and_relative_imports() {
+    let out = ccp(&["outline", "py/pkg/shapes.py"]);
+    has(&out, "  7-24 @dataclass(frozen=True) class Box");
+    has(&out, "    11 width: int");
+    has(&out, "    14 KIND = \"box\"");
+    has(&out, "    16-18 @property def area(self) -> int");
+    has(&out, "    20-24 async def owner(self) -> User");
+    has(&out, "      21-22 def pick()");
+    has(&out, "    29 self.size = size");
+    let map = ccp(&["map", "py/pkg/shapes.py"]);
+    assert!(!map.contains("width") && !map.contains("pick"), "fields and inner functions stay out of the map:\n{map}");
+    let show = ccp(&["show", "Box.width", "Plain.size", "--in", "py"]);
+    assert!(show.contains("Box::width (field)") && show.contains("Plain::size (field)"), "{show}");
+    let deps = ccp(&["deps", "py/pkg/shapes.py"]);
+    has(&deps, "  py/pkg/models.py {*, User}");
+}
+
+#[test]
+fn python_edit_end_of_the_only_method_of_the_last_class() {
+    let dir = scratch("py-last");
+    std::fs::write(dir.join("t.py"), "class P:\n    def __init__(self):\n        x = 1\n").unwrap();
+    let (ok, _, err) = run_in(&dir, &["edit"], "@ P::__init__ end\nself.y = 2\n", &[]);
+    assert!(ok, "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("t.py")).unwrap(), "class P:\n    def __init__(self):\n        x = 1\n        self.y = 2\n");
 }
