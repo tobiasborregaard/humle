@@ -550,7 +550,9 @@ fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
         if n.start_byte() < s.full_start || n.end_byte() > s.full_end || n.parent().is_none() {
             break;
         }
-        if n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end {
+        // A Python class body (`block`) starts at its first statement: when that is
+        // also the last one, the block spans exactly the method.
+        if (n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end) && n.kind() != "block" {
             best = Some(n);
         }
         n = n.parent()?;

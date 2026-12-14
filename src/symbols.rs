@@ -554,6 +554,7 @@ fn ts_doc(file: &Parsed, node: Node) -> (Option<String>, usize) {
 /* PYTHON                                                       */
 /* ------------------------------------------------------------ */
 
+/// `depth` 0: module level; above 0: a class body (assignments are fields).
 fn py_items(file: &Parsed, container: Node, depth: usize, out: &mut Vec<Symbol>) {
     for node in container.named_children(&mut container.walk()) {
         let (outer, def) = if node.kind() == "decorated_definition" {
@@ -588,13 +589,33 @@ fn py_items(file: &Parsed, container: Node, depth: usize, out: &mut Vec<Symbol>)
                     doc,
                     outer.start_byte(),
                 );
-                if is_class
-                    && let Some(body) = body {
+                // `@property def x`, `@app.get("/users") def list_users`: decorators say what it is.
+                let decorators: Vec<String> = node
+                    .named_children(&mut node.walk())
+                    .filter(|c| c.kind() == "decorator" && def != node)
+                    .map(|c| truncate(collapse(file.text(c)), 60))
+                    .collect();
+                if !decorators.is_empty() {
+                    sym.sig = truncate(format!("{} {}", decorators.join(" "), sym.sig), MAX_SIG);
+                }
+                if let Some(body) = body {
+                    if is_class {
                         py_items(file, body, depth + 1, &mut sym.children);
+                        py_init_fields(file, body, &mut sym.children);
+                    } else {
+                        py_inner(file, body, &mut sym.children);
                     }
+                }
                 out.push(sym);
             }
-            "expression_statement" if depth == 0 => {
+            "type_alias_statement" => {
+                let Some(left) = def.child_by_field_name("left") else { continue };
+                let name = file.text(left).split('[').next().unwrap_or("").trim().to_string();
+                let mut sym = make(file, def, def, name, "type", None, true, None, def.start_byte());
+                sym.public = !sym.name.starts_with('_');
+                out.push(sym);
+            }
+            "expression_statement" => {
                 let Some(assign) = def.named_child(0).filter(|a| a.kind() == "assignment") else {
                     continue;
                 };
@@ -603,30 +624,76 @@ fn py_items(file: &Parsed, container: Node, depth: usize, out: &mut Vec<Symbol>)
                     continue;
                 }
                 let name = file.text(left).to_string();
-                let mut sig = collapse(file.text(assign));
-                if sig.len() > 60 {
-                    sig = match assign.child_by_field_name("right") {
-                        Some(r) => collapse(&file.source[assign.start_byte()..r.start_byte()]) + " …",
-                        None => truncate(sig, 60),
-                    };
-                }
-                let sig = hide_secret(&name, sig);
-                out.push(Symbol {
-                    public: !name.starts_with('_'),
-                    name,
-                    kind: "var",
-                    sig,
-                    doc: None,
-                    start_line: line(def),
-                    end_line: end_line(def),
-                    name_line: line(def),
-                    full_start: def.start_byte(),
-                    full_end: def.end_byte(),
-                    children: Vec::new(),
-                });
+                out.push(py_assignment(file, def, assign, name, if depth == 0 { "var" } else { "field" }));
             }
             _ => {}
         }
+    }
+}
+
+/// `NAME = value` / `name: T = value` as a symbol; long values cut, secret-looking ones hidden.
+fn py_assignment(file: &Parsed, stmt: Node, assign: Node, name: String, kind: &'static str) -> Symbol {
+    let mut sig = collapse(file.text(assign));
+    if sig.len() > 60 {
+        sig = match assign.child_by_field_name("right") {
+            Some(r) => collapse(&file.source[assign.start_byte()..r.start_byte()]) + " …",
+            None => truncate(sig, 60),
+        };
+    }
+    let sig = hide_secret(&name, sig);
+    Symbol {
+        public: !name.trim_start_matches("self.").starts_with('_'),
+        name,
+        kind,
+        sig,
+        doc: None,
+        start_line: line(stmt),
+        end_line: end_line(stmt),
+        name_line: line(stmt),
+        full_start: stmt.start_byte(),
+        full_end: stmt.end_byte(),
+        children: Vec::new(),
+    }
+}
+
+/// Instance attributes set in `__init__` (`self.name = name`) that the class
+/// body does not declare, as fields named `name`.
+fn py_init_fields(file: &Parsed, class_body: Node, out: &mut Vec<Symbol>) {
+    let Some(init) = out.iter().find(|s| s.name == "__init__" && s.kind == "method") else { return };
+    let (lo, hi) = (init.full_start, init.full_end);
+    let Some(body) = class_body
+        .named_children(&mut class_body.walk())
+        .map(|c| c.child_by_field_name("definition").unwrap_or(c))
+        .find(|c| c.kind() == "function_definition" && c.start_byte() >= lo && c.end_byte() <= hi)
+        .and_then(|f| f.child_by_field_name("body"))
+    else {
+        return;
+    };
+    let mut found = Vec::new();
+    for st in body.named_children(&mut body.walk()).filter(|c| c.kind() == "expression_statement") {
+        let Some(assign) = st.named_child(0).filter(|a| a.kind() == "assignment") else { continue };
+        let Some(left) = assign.child_by_field_name("left").filter(|l| l.kind() == "attribute") else { continue };
+        let is_self = left.child_by_field_name("object").is_some_and(|o| file.text(o) == "self");
+        let Some(attr) = left.child_by_field_name("attribute").filter(|_| is_self) else { continue };
+        let name = file.text(attr).to_string();
+        if out.iter().chain(&found).any(|s: &Symbol| s.name == name) {
+            continue;
+        }
+        let mut sym = py_assignment(file, st, assign, name, "field");
+        sym.public = !sym.name.starts_with('_');
+        found.push(sym);
+    }
+    let at = out.iter().position(|s| s.name == "__init__").map_or(out.len(), |i| i + 1);
+    out.splice(at..at, found);
+}
+
+/// Functions and classes defined inside a function body, as kind `inner`.
+fn py_inner(file: &Parsed, body: Node, out: &mut Vec<Symbol>) {
+    let mut found = Vec::new();
+    py_items(file, body, 0, &mut found);
+    for mut s in found.into_iter().filter(|s| matches!(s.kind, "fn" | "class")) {
+        s.kind = "inner";
+        out.push(s);
     }
 }
 

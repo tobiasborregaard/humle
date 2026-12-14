@@ -55,7 +55,7 @@ fn map_typescript_and_python() {
     has(&ts, "  15 type Big = { alpha, beta, gamma, delta, epsilon, zeta }");
     has(&ts, "    8 render(v: number): string");
     let py = ccp(&["map", "py"]);
-    has(&py, "  7 def handle(user: U) -> str");
+    has(&py, "  7 @decorator def handle(user: U) -> str");
     has(&py, "    4 def __init__(self, name)");
 }
 
@@ -677,4 +677,31 @@ fn java_edit_and_impact() {
     let (ok, out, err) = run_in(&dir, &["replace", "A::f"], "    public int f(int a, int b) {\n        return a + b;\n    }\n", &[]);
     assert!(ok, "{err}");
     assert!(out.contains("may need updating: 1 call of A::f ((a) -> (a, b))") && out.contains("B.java:5"), "{out}");
+}
+
+#[test]
+fn python_fields_decorators_async_and_relative_imports() {
+    let out = ccp(&["outline", "py/pkg/shapes.py"]);
+    has(&out, "  7-24 @dataclass(frozen=True) class Box");
+    has(&out, "    11 width: int");
+    has(&out, "    14 KIND = \"box\"");
+    has(&out, "    16-18 @property def area(self) -> int");
+    has(&out, "    20-24 async def owner(self) -> User");
+    has(&out, "      21-22 def pick()");
+    has(&out, "    29 self.size = size");
+    let map = ccp(&["map", "py/pkg/shapes.py"]);
+    assert!(!map.contains("width") && !map.contains("pick"), "fields and inner functions stay out of the map:\n{map}");
+    let show = ccp(&["show", "Box.width", "Plain.size", "--in", "py"]);
+    assert!(show.contains("Box::width (field)") && show.contains("Plain::size (field)"), "{show}");
+    let deps = ccp(&["deps", "py/pkg/shapes.py"]);
+    has(&deps, "  py/pkg/models.py {*, User}");
+}
+
+#[test]
+fn python_edit_end_of_the_only_method_of_the_last_class() {
+    let dir = scratch("py-last");
+    std::fs::write(dir.join("t.py"), "class P:\n    def __init__(self):\n        x = 1\n").unwrap();
+    let (ok, _, err) = run_in(&dir, &["edit"], "@ P::__init__ end\nself.y = 2\n", &[]);
+    assert!(ok, "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("t.py")).unwrap(), "class P:\n    def __init__(self):\n        x = 1\n        self.y = 2\n");
 }
