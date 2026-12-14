@@ -18,14 +18,14 @@ Every language needs: parsing (`lang.rs`), map / outline / show / refs
 (gcc/clang `-fsyntax-only` or clang-tidy, javac, `dotnet build`), tests with
 fixtures in `tests/fixtures/`, SKILL.md and README updated.
 
-## 2. Name and brand
+## 2. Name and brand: **humle** (chosen by the user; alias `hml`)
 
 Three naming agents each propose names, then all three vote on the pooled
 shortlist. The criteria are: short CLI name, free on crates.io, not a known
-dev tool, sounds like a sibling of **lily**, and it works as `<name>.brbb.dk`.
+dev tool, sounds like a sibling of **lily**, and it works as `humle.brbb.dk`.
 The winner gets a logo (SVG, monochrome plus colour) and a palette.
 
-## 3. Website: `<name>.brbb.dk`
+## 3. Website: `humle.brbb.dk`
 
 Astro static site modelled on `lily/website`: landing page, install, docs
 (the commands, the live view, languages), and the version list read from
@@ -44,14 +44,14 @@ dl.brbb.dk. It lives in `website/` with a deploy script like lily's.
 ## 5. Rename
 
 This comes after the language branches are merged. It covers the crate, the
-binary, the skill name, the hooks, the `~/.cache/<name>` directory with a
+binary, the skill name, the hooks, the `~/.cache/humle` directory with a
 migration from ccp, the docs, and the live view title. A `ccp` alias stays
 for one version.
 
 ## 6. Hosting: needs the human (no sudo on goon; bent needs MFA)
 
-1. DNS: an A record `<name>.brbb.dk → 78.31.253.125`.
-2. Edge certificate on bent: rerun certbot with every name plus `<name>.brbb.dk`
+1. DNS: an A record `humle.brbb.dk → 78.31.253.125`.
+2. Edge certificate on bent: rerun certbot with every name plus `humle.brbb.dk`
    (see lily/docs/DEPLOY.md).
 3. goon nginx: either `sudo install` the conf into `/etc/nginx/conf.d/`, or
    serve the site through a serverhandler app.
