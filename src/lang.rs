@@ -137,7 +137,7 @@ mod header_tests {
 
     #[test]
     fn h_is_c_unless_cpp_shows() {
-        let dir = std::env::temp_dir().join(format!("ccp-lang-h-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("humle-lang-h-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let w = |n: &str, s: &str| std::fs::write(dir.join(n), s).unwrap();
         w("a.h", "int f(void);\n");

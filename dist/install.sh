@@ -108,6 +108,11 @@ cp "$tmp/x/$PRODUCT" "$bin_dir/.$PRODUCT.new"
 chmod 755 "$bin_dir/.$PRODUCT.new"
 mv -f "$bin_dir/.$PRODUCT.new" "$bin_dir/$PRODUCT"
 ln -sf "$PRODUCT" "$bin_dir/$ALIAS"
+# humle was called ccp: a ccp binary becomes a deprecated alias for one release.
+if [ -f "$bin_dir/ccp" ] && [ ! -L "$bin_dir/ccp" ]; then
+  ln -sf "$PRODUCT" "$bin_dir/ccp"
+  say "ccp is now $PRODUCT: \`ccp\` stays as a deprecated alias for one release"
+fi
 
 if [ -z "$old" ]; then
   say "installed $PRODUCT $version -> $bin_dir/$PRODUCT (alias: $ALIAS)"
@@ -122,7 +127,7 @@ if [ "$do_setup" = 1 ]; then
   # shellcheck disable=SC2086
   "$bin_dir/$PRODUCT" setup $setup_args || die "$PRODUCT setup failed"
   # A running live view keeps serving the old page: restart it on the new binary.
-  if command -v pkill >/dev/null 2>&1 && pkill -f "$PRODUCT ui --port" 2>/dev/null; then sleep 1; fi
+  if command -v pkill >/dev/null 2>&1 && pkill -f "($PRODUCT|ccp) ui --port" 2>/dev/null; then sleep 1; fi
 fi
 
 if grep -qi microsoft /proc/version 2>/dev/null; then

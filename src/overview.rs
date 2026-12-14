@@ -1,4 +1,4 @@
-//! `ccp overview`: everything worth knowing about a project on one screen:
+//! `humle overview`: everything worth knowing about a project on one screen:
 //! git state, languages, layout, manifests, and every dotfile / config file
 //! with its key names but never its values.
 
@@ -140,7 +140,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
     if !other_root.is_empty() {
         let _ = writeln!(out, "other root files: {}", other_root.join(", "));
     }
-    let _ = writeln!(out, "next: `ccp map` for code, `ccp deps` for wiring, `ccp env check` for env files");
+    let _ = writeln!(out, "next: `humle map` for code, `humle deps` for wiring, `humle env check` for env files");
     Ok(out)
 }
 

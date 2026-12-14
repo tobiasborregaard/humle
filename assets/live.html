@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ccp live</title>
+<title>humle live</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <style>
   :root {
     --bg: #1a1915; --panel: rgb(33 32 28 / 0.86); --line: #34322c; --text: #f0eee6; --muted: #a8a59b;
-    --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
+    --honey: #f2a516; --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
     --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
@@ -55,7 +55,7 @@
 
   #hud { position: fixed; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
   .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(6px); }
-  .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--clay); }
+  .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--honey); }
   .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
   .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
   .label { font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
@@ -64,8 +64,8 @@
   .stats { font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .stats b { color: var(--text); font-weight: 600; }
   .now { font: 13px var(--mono); color: var(--text); display: flex; gap: 8px; white-space: nowrap; }
-  .now .p { color: var(--clay); }
-  .now .t { overflow: hidden; border-right: 1.5px solid var(--clay); padding-right: 2px; animation: type .7s steps(40) both, caret .9s step-end infinite; }
+  .now .p { color: var(--honey); }
+  .now .t { overflow: hidden; border-right: 1.5px solid var(--honey); padding-right: 2px; animation: type .7s steps(40) both, caret .9s step-end infinite; }
   @keyframes type { from { max-width: 0; } to { max-width: 80ch; } }
   @keyframes caret { 50% { border-color: transparent; } }
   .roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 11px var(--mono); }
@@ -85,16 +85,16 @@
   .projbar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); color: var(--muted); }
   .projbar select { flex: 1; min-width: 0; background: #1a1915; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); padding: 2px 4px; }
   .projbar .wts { white-space: nowrap; }
-  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; color: var(--clay); border: 1px solid var(--clay); padding: 0 6px; border-radius: 4px; }
+  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; color: var(--honey); border: 1px solid var(--honey); padding: 0 6px; border-radius: 4px; }
   .projbar .other[hidden] { display: none; }
   .head label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--muted); }
   .tools { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
   .tools .legend { flex: 1; padding: 0; border: 0; }
   .tools button { all: unset; cursor: pointer; white-space: nowrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px; }
-  .tools button:hover { color: var(--clay); border-color: var(--clay); }
+  .tools button:hover { color: var(--honey); border-color: var(--honey); }
   .head button { all: unset; cursor: pointer; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; }
-  .head button:hover { color: var(--clay); border-color: var(--clay); }
-  .head input { accent-color: var(--clay); margin: 0; }
+  .head button:hover { color: var(--honey); border-color: var(--honey); }
+  .head input { accent-color: var(--honey); margin: 0; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
   .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
   #log { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -108,7 +108,7 @@
   .sv { margin-left: auto; flex: none; font: 11px var(--mono); color: var(--sage); }
   .who { display: flex; align-items: center; gap: 4px; margin-top: 2px; font: 11px var(--mono); color: var(--c); }
   .files { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
-  .files button { all: unset; cursor: pointer; color: var(--clay); font-size: 12px; }
+  .files button { all: unset; cursor: pointer; color: var(--honey); font-size: 12px; }
   .files button:hover { text-decoration: underline; }
   .empty { padding: 20px 14px; color: var(--muted); }
   #tip { position: fixed; pointer-events: none; padding: 4px 8px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); font: 11px var(--mono); display: none; z-index: 5; }
@@ -132,7 +132,7 @@
     <label title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
     <label title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
     <label title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
-    <label title="Pop up the code that ccp edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <label title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
   </div>
   <div class="projbar">
     <select id="projsel" title="Which project to show. auto: stay on the current one while it is active, move to another only after it has been quiet for a while. Worktrees of a repo show on its graph."></select>
@@ -141,13 +141,13 @@
   </div>
   <div class="tools">
     <div class="legend" id="legend"></div>
-    <button id="idle" title="Remove agents that are not active right now (ccp agent --prune)">clear idle</button>
-    <button id="clear" title="Clear this project's history (ccp clear)">clear</button>
+    <button id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
+    <button id="clear" title="Clear this project's history (humle clear)">clear</button>
   </div>
   <ol id="log"></ol>
 </aside>
 <div id="tip"></div>
-<div id="wait">waiting for ccp…<br /><br />run any ccp command in a project</div>
+<div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
 <div id="gpu"></div>
 
 <script type="module">
@@ -217,8 +217,8 @@ const S = {
   marks: new Map(), latest: null, shocks: [], agents: [], trails: [], agentColor: new Map(),
   focus: false, follow: true, paused: false, hover: null,
   layouts: new Map(),        // repo -> {nodes, cam}: switching back keeps the layout
-  pin: new URLSearchParams(location.search).get("project") ?? localStorage.getItem("ccp.pin") ?? "", // repo to show; "" = auto
-  projects: [], group: [],   // index from /ccp-projects.json; feeds shown now
+  pin: new URLSearchParams(location.search).get("project") ?? localStorage.getItem("humle.pin") ?? "", // repo to show; "" = auto
+  projects: [], group: [],   // index from /humle-projects.json; feeds shown now
   feeds: new Map(),          // root -> {updated, doc}
 };
 
@@ -315,7 +315,7 @@ async function initGPU() {
     bufs[key + "Size"] = size;
   };
   let lost = false;
-  window.__ccpGpu = device; // lets a test simulate a lost device
+  window.__humleGpu = device; // lets a test simulate a lost device
   device.lost.then((info) => { lost = true; console.warn("webgpu device lost:", info.reason, info.message); });
   return {
     name: "webgpu",
@@ -514,7 +514,7 @@ const unnamed = (n) => /^(claude(-[0-9a-f]{6})?|you)( ⎇ .*)?$/.test(n);
 const shownName = (n) => n.replace(/^claude-[0-9a-f]{6}/, "claude");
 const agentOf = (a) => (isRepo(a) ? null : a.agent ?? "claude");
 const cmdText = (a) => a.cmd === "agent" && a.args.includes("--done") ? `${a.agent} is done` : cmdText_(a);
-const cmdText_ = (a) => (isRepo(a) ? `${a.cmd} ${a.args}` : TOOL_EVENTS.has(a.cmd) ? `${a.cmd[0].toUpperCase()}${a.cmd.slice(1)} ${a.args}` : `ccp ${a.cmd} ${a.args}`).slice(0, 80);
+const cmdText_ = (a) => (isRepo(a) ? `${a.cmd} ${a.args}` : TOOL_EVENTS.has(a.cmd) ? `${a.cmd[0].toUpperCase()}${a.cmd.slice(1)} ${a.args}` : `humle ${a.cmd} ${a.args}`).slice(0, 80);
 
 function digest(doc) {
   const now = doc.updated;
@@ -539,7 +539,7 @@ function digest(doc) {
     if (a.cmd === "map" || a.cmd === "overview" || a.cmd === "check") continue;
     const st = steps.get(n) ?? []; for (const x of f.slice(0, 2)) if (st.at(-1) !== x) st.push(x); steps.set(n, st);
   }
-  // finished (`ccp agent --done`), cleared, or long idle: gone until it acts again
+  // finished (`humle agent --done`), cleared, or long idle: gone until it acts again
   const done = doc.done ?? {};
   // Unregistered sessions (claude-<id>, you) are shown only while active.
   const gone = (name) => (done[name] ?? 0) >= last.get(name).t || now - last.get(name).t > (unnamed(name) ? AGENT_ACTIVE : AGENT_GONE);
@@ -560,14 +560,14 @@ function renderHud(doc) {
   const last = [...acts].reverse().find((a) => !isRepo(a)) ?? acts.at(-1);
   const pct = saved + spent ? Math.round((100 * saved) / (saved + spent)) : 0;
   $("hud").innerHTML = `
-    <div class="saved" title="Estimate: what the usual alternative (whole-file reads, grep, raw tool output, Read+Edit) would have put into context, minus what ccp printed, at ~4 bytes per token. map/overview count as zero.">
+    <div class="saved" title="Estimate: what the usual alternative (whole-file reads, grep, raw tool output, Read+Edit) would have put into context, minus what humle printed, at ~4 bytes per token. map/overview count as zero.">
       <div class="label">tokens saved</div><div class="big" id="savedNum">${fmt(shownSaved)}</div>
       <div class="sub">${fmt(spent)} spent · ${pct}% less</div></div>
     <div class="stats"><span><b>${S.agents.filter((a) => a.active).length}</b> agents</span><span><b>${acts.filter((a) => !isRepo(a)).length}</b> actions</span>
       <span style="color:${MARK.read}"><b>${count("read")}</b> read</span><span style="color:${MARK.edit}"><b>${count("edit")}</b> edited</span>
       <span style="color:${MARK.changed}"><b>${count("changed") + count("added")}</b> changed</span></div>
     ${last ? `<div class="now"><span class="p">❯</span><span class="t" style="border-color:${colorOf(last)}">${esc(cmdText(last))}</span></div>` : ""}
-    <ul class="roster">${S.agents.map((a) => `<li class="${a.active ? "on" : ""}" style="--c:${a.color}"><span class="ic">${icon(a.name, 14)}</span><span title="${unnamed(a.name) ? "not registered: ccp agent &lt;name&gt;" : ""}">${esc(shownName(a.name))}</span><span class="at">@ ${esc(a.file ? base(a.file) : "—")}</span><span class="task">${esc(a.task ?? "")}</span></li>`).join("")}</ul>`;
+    <ul class="roster">${S.agents.map((a) => `<li class="${a.active ? "on" : ""}" style="--c:${a.color}"><span class="ic">${icon(a.name, 14)}</span><span title="${unnamed(a.name) ? "not registered: humle agent &lt;name&gt;" : ""}">${esc(shownName(a.name))}</span><span class="at">@ ${esc(a.file ? base(a.file) : "—")}</span><span class="task">${esc(a.task ?? "")}</span></li>`).join("")}</ul>`;
 }
 
 let logKey = "";
@@ -577,7 +577,7 @@ function renderLog(doc) {
   if (key === logKey) return;
   const freshFrom = Number(logKey.split(":")[1] ?? 0);
   logKey = key;
-  if (!entries.length) { $("log").innerHTML = `<li class="empty">No activity yet. Run any ccp command in this project, or <code>ccp watch</code>.</li>`; return; }
+  if (!entries.length) { $("log").innerHTML = `<li class="empty">No activity yet. Run any humle command in this project, or <code>humle watch</code>.</li>`; return; }
   $("log").innerHTML = entries.map((a) => {
     const files = filesOf(a), sv = (a.alternative ?? 0) - (a.printed ?? 0), who = agentOf(a);
     return `<li class="entry ${freshFrom && a.t > freshFrom ? "fresh" : ""}">
@@ -669,7 +669,7 @@ function renderBadges() {
     el.style.setProperty("--c", a.color);
     el.classList.toggle("idle", !a.active);
     el.classList.toggle("anon", unnamed(a.name));
-    el.title = unnamed(a.name) ? `${a.name}: not registered (ccp agent <name>)` : a.name;
+    el.title = unnamed(a.name) ? `${a.name}: not registered (humle agent <name>)` : a.name;
     const html = `${icon(a.name)}<b>${esc(shownName(a.name))}</b>`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -681,19 +681,19 @@ $("follow").onchange = (e) => (S.follow = e.target.checked);
 $("focus").onchange = (e) => { S.focus = e.target.checked; fit(false); };
 const forRoots = (path) => Promise.all(S.group.map((r) => fetch(`${path}?root=${encodeURIComponent(r)}`, { method: "POST" }).catch(() => {})));
 $("clear").onclick = async () => {
-  if (!confirm(S.group.length > 1 ? "Clear the ccp history of this project and its worktrees?" : "Clear this project's ccp history?")) return;
-  await forRoots("/ccp-clear");
+  if (!confirm(S.group.length > 1 ? "Clear the humle history of this project and its worktrees?" : "Clear this project's humle history?")) return;
+  await forRoots("/humle-clear");
   logKey = ""; S.lastT = -1; S.shocks = []; S.feeds.clear();
 };
 $("idle").onclick = async () => {
-  await forRoots("/ccp-prune");
+  await forRoots("/humle-prune");
   S.lastT = -1; S.feeds.clear(); // re-read now
   poll();
 };
-$("projsel").onchange = (e) => { S.pin = e.target.value; localStorage.setItem("ccp.pin", S.pin); pickerKey = ""; poll(); };
+$("projsel").onchange = (e) => { S.pin = e.target.value; localStorage.setItem("humle.pin", S.pin); pickerKey = ""; poll(); };
 $("other").onclick = (e) => {
   const repo = e.target.dataset.repo;
-  if (S.pin) { S.pin = repo; localStorage.setItem("ccp.pin", repo); } else S.jump = repo;
+  if (S.pin) { S.pin = repo; localStorage.setItem("humle.pin", repo); } else S.jump = repo;
   pickerKey = ""; poll();
 };
 $("pause").onchange = (e) => { S.paused = e.target.checked; $("dot").classList.toggle("off", S.paused); };
@@ -765,7 +765,7 @@ async function loadRepo(repo) {
   for (const r of [...S.feeds.keys()]) if (!entries.some((p) => p.root === r)) S.feeds.delete(r);
   await Promise.all(entries.map(async (p) => {
     if (S.feeds.get(p.root)?.updated === p.updated) return;
-    const res = await fetch(`/ccp-live.json?root=${encodeURIComponent(p.root)}&t=${Date.now()}`, { cache: "no-store" });
+    const res = await fetch(`/humle-live.json?root=${encodeURIComponent(p.root)}&t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     const doc = await res.json();
     if (doc && Array.isArray(doc.nodes) && Array.isArray(doc.activity)) S.feeds.set(p.root, { updated: p.updated, doc });
@@ -799,7 +799,7 @@ async function poll() {
 async function pollOnce() {
   let doc;
   try {
-    const res = await fetch(`/ccp-projects.json?t=${Date.now()}`, { cache: "no-store" });
+    const res = await fetch(`/humle-projects.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
     S.projects = await res.json();
     const gs = groups(), repo = chooseRepo(gs);
@@ -821,7 +821,7 @@ async function pollOnce() {
   const fresh = doc.activity.filter((a) => a.t > since);
   S.doc = doc; S.fingerprint = doc.fingerprint; S.lastT = lastT;
   $("proj").title = home(doc.root);
-  document.title = `ccp live · ${base(doc.root)}`;
+  document.title = `humle live · ${base(doc.root)}`;
   digest(doc);
   renderHud(doc); renderLog(doc); renderBadges();
   // only the newest event pulses; a burst gets no rings at all

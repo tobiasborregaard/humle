@@ -35,7 +35,7 @@ use std::process::{Command, Stdio};
 const PRODUCT: &str = "humle";
 /// The cargo package and the binary it builds (`target/.../release/<CRATE>`).
 /// Set it to PRODUCT once src/ and Cargo.toml are renamed.
-const CRATE: &str = "ccp";
+const CRATE: &str = "humle";
 const OSES: &[&str] = &["linux", "darwin"];
 const ARCHES: &[&str] = &["x86_64", "aarch64"];
 /// Shipped next to the binary in every tarball (when present).

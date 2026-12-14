@@ -1,4 +1,4 @@
-//! `ccp edit`: many small edits from one script on stdin. Each edit names a
+//! `humle edit`: many small edits from one script on stdin. Each edit names a
 //! symbol (or a whole file), an operation and, for inserts, only the new
 //! lines, so neither the old text nor long unique anchors have to be sent.
 //!
@@ -743,7 +743,7 @@ pub fn run(script: &str, within: &Path, force: bool, dry_run: bool) -> anyhow::R
         if st.final_text() == st.orig_text {
             continue;
         }
-        let tmp = tmp_path(&st.path, "ccp-edit-tmp");
+        let tmp = tmp_path(&st.path, "humle-edit-tmp");
         let res = std::fs::write(&tmp, st.final_text()).and_then(|_| match std::fs::metadata(&st.path) {
             Ok(meta) => std::fs::set_permissions(&tmp, meta.permissions()),
             Err(_) => Ok(()),
@@ -918,7 +918,7 @@ mod tests {
     }
 
     fn dir(name: &str, files: &[(&str, &str)]) -> Dir {
-        let d = std::env::temp_dir().join(format!("ccp-script-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("humle-script-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for (f, src) in files {
             let p = d.join(f);

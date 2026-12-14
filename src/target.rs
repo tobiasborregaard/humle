@@ -200,7 +200,7 @@ mod split_tests {
 
     #[test]
     fn file_prefix_forms() {
-        let d = std::env::temp_dir().join(format!("ccp-split-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("humle-split-{}", std::process::id()));
         std::fs::create_dir_all(d.join("src/views")).unwrap();
         for f in ["src/engine.rs", "src/sources.rs", "src/views/sources.rs"] {
             std::fs::write(d.join(f), "fn x() {}\n").unwrap();

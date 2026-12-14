@@ -1,7 +1,7 @@
 //! Impact hints after an edit: when a struct / class changed its fields or a
 //! function changed its parameters, list the sites elsewhere that probably
 //! need the same change (struct literals, call sites), so they are found
-//! without a separate `ccp refs` + reading.
+//! without a separate `humle refs` + reading.
 //!
 //! Call [`report`] with the file's text before and after the edit; it returns
 //! a few lines to append to the command's output, or `None`.
@@ -728,7 +728,7 @@ mod tests {
     use super::*;
 
     fn project(files: &[(&str, &str)]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccp-impact-{}-{}", std::process::id(), files[0].0.replace(['/', '.'], "_")));
+        let dir = std::env::temp_dir().join(format!("humle-impact-{}-{}", std::process::id(), files[0].0.replace(['/', '.'], "_")));
         let _ = std::fs::remove_dir_all(&dir);
         for (name, src) in files {
             let p = dir.join(name);
@@ -738,7 +738,7 @@ mod tests {
         dir
     }
 
-    /// Edit `files[0]` from its text to `after`, as `ccp replace` would.
+    /// Edit `files[0]` from its text to `after`, as `humle replace` would.
     pub(super) fn run(files: &[(&str, &str)], after: &str) -> Option<String> {
         let dir = project(files);
         let path = dir.join(files[0].0);

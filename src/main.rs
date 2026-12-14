@@ -29,7 +29,7 @@ use walk::{display, source_files};
 /// Token-efficient code understanding for Claude Code.
 /// Languages: Rust, TypeScript/JavaScript, Python, C#. Honours .gitignore.
 #[derive(Parser)]
-#[command(name = "ccp", version)]
+#[command(name = "humle", version)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -116,7 +116,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: Option<EnvCmd>,
     },
-    /// Replace a symbol (as `ccp show` prints it, docs included) or a line
+    /// Replace a symbol (as `humle show` prints it, docs included) or a line
     /// range `file:A-B` with code read from stdin. Refuses syntax-breaking edits.
     Replace {
         /// `Name`, `Type::method`, `file:line`, or `file:A-B`
@@ -156,7 +156,7 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Keep the codegraph live feed (~/.cache/ccp/live.json) updated with file
+    /// Keep the codegraph live feed (~/.cache/humle/live.json) updated with file
     /// changes and commits, whoever makes them. Runs until stopped.
     Watch {
         /// Seconds between scans.
@@ -164,7 +164,7 @@ enum Cmd {
         interval: f64,
     },
     /// Name the work of this Claude session (or shell) in the live view, e.g.
-    /// `ccp agent auth-review --task "check token refresh"`. No name: print it.
+    /// `humle agent auth-review --task "check token refresh"`. No name: print it.
     Agent {
         name: Option<String>,
         /// What this agent is doing, shown in the live view.
@@ -207,7 +207,7 @@ enum Cmd {
     },
     /// Serve the live view (built codegraph UI + feed) on localhost.
     Ui {
-        /// Port (default 6001, or $CCP_UI_PORT; browsers refuse 6000).
+        /// Port (default 6001, or $HUMLE_UI_PORT; browsers refuse 6000).
         #[arg(long)]
         port: Option<u16>,
         /// Start it in the background unless something already listens there.
@@ -270,8 +270,13 @@ enum EnvCmd {
 }
 
 fn main() {
-    // Shell completion: `source <(COMPLETE=zsh ccp)` (bash, fish, ...).
+    // Shell completion: `source <(COMPLETE=zsh humle)` (bash, fish, ...).
     clap_complete::CompleteEnv::with_factory(<Cli as clap::CommandFactory>::command).complete();
+    // `ccp` (the old name) still works for one release; hooks stay silent.
+    let invoked = std::env::args_os().next().map(PathBuf::from);
+    if invoked.as_deref().and_then(Path::file_stem).is_some_and(|s| s == "ccp") && std::env::args().nth(1).as_deref() != Some("hook") {
+        eprintln!("ccp is now humle (short: hml); the ccp name goes away in the next release.");
+    }
     let cli = Cli::parse();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let name = args.first().cloned().unwrap_or_default();
@@ -309,19 +314,19 @@ fn main() {
             Ok(out) => Ok(out),
             // A failing hook must not get in Claude's way.
             Err(e) if !matches!(event.as_str(), "install" | "uninstall") => {
-                eprintln!("ccp hook: {e:#}");
+                eprintln!("humle hook: {e:#}");
                 Ok(String::new())
             }
             Err(e) => Err(e),
         },
     };
     match result {
-        // A closed pipe (`ccp ... | head`) is not an error.
+        // A closed pipe (`humle ... | head`) is not an error.
         Ok(out) => {
             use std::io::Write;
             let _ = std::io::stdout().lock().write_all(out.as_bytes());
             let _ = std::io::stdout().flush();
-            // not activity: plumbing, pruning, and `ccp agent` asking for the name
+            // not activity: plumbing, pruning, and `humle agent` asking for the name
             let quiet = matches!(name.as_str(), "hook" | "ui" | "watch" | "clear" | "setup")
                 || args.iter().any(|a| a == "--prune")
                 || (name == "agent" && args.len() == 1);
@@ -330,7 +335,7 @@ fn main() {
             }
         }
         Err(e) => {
-            eprintln!("ccp: {e:#}");
+            eprintln!("humle: {e:#}");
             std::process::exit(1);
         }
     }
@@ -673,13 +678,13 @@ fn each(items: &[String], f: impl Fn(&str) -> anyhow::Result<String>) -> anyhow:
         match f(item) {
             Ok(o) => out.push_str(&o),
             Err(e) => {
-                let _ = writeln!(out, "ccp: {e:#}");
+                let _ = writeln!(out, "humle: {e:#}");
                 failed.push(format!("{e:#}"));
             }
         }
     }
     if failed.len() == items.len() {
-        bail!("{}", failed.join("\nccp: "));
+        bail!("{}", failed.join("\nhumle: "));
     }
     Ok(out)
 }
@@ -710,12 +715,12 @@ fn show(query: &str, within: &Path, all: bool) -> anyhow::Result<String> {
         if as_path.is_dir() {
             out = format!("{query} is a directory; outline of its files:\n{out}");
         }
-        return Ok(if all { out } else { cap_lines(out, SHOW_LINES, "--all, or ccp outline on fewer files") });
+        return Ok(if all { out } else { cap_lines(out, SHOW_LINES, "--all, or humle outline on fewer files") });
     }
     let hits = target::resolve(query, within)?;
     if hits.is_empty() {
         let last = query.rsplit([':', '.']).next().unwrap_or(query);
-        bail!("no definition of `{query}` under {} (try `ccp refs {last}`)", within.display());
+        bail!("no definition of `{query}` under {} (try `humle refs {last}`)", within.display());
     }
     let mut out = String::new();
     if hits.len() > 3 && !all {

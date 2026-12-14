@@ -3,9 +3,9 @@
 Binaries are published on `dl.brbb.dk` (the brbb-registry server, same as
 lily; its URL and upload contract is in `lily/docs/DISTRIBUTION.md`). The
 product name lives in one place per tool: `PRODUCT` in `xtask/src/main.rs`
-and `PRODUCT`/`ALIAS` at the top of `dist/install.sh`. Until src/ is renamed,
-`CRATE` in `xtask/src/main.rs` names the cargo package/binary that is built
-(`ccp`); the tarball ships it under the product name.
+and `PRODUCT`/`ALIAS` at the top of `dist/install.sh`. `CRATE` in
+`xtask/src/main.rs` names the cargo package/binary that is built (`humle`,
+the same as the product since the rename from ccp in 0.4.0).
 
 ## Platforms
 

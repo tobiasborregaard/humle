@@ -210,7 +210,7 @@ fn rust_items(file: &Parsed, container: Node, out: &mut Vec<Symbol>) {
         };
         let body = node.child_by_field_name("body");
         if kind == "mod" && body.is_none() {
-            continue; // `mod x;` is a dependency, see `ccp deps`
+            continue; // `mod x;` is a dependency, see `humle deps`
         }
         let public = kind == "impl"
             || node
@@ -382,7 +382,7 @@ fn ts_decl(
         doc,
         full_start,
     );
-    // Long object types: list member names only (`ccp outline` has them all).
+    // Long object types: list member names only (`humle outline` has them all).
     if kind == "type" && sym.sig.len() > 80
         && let Some(v) = node.child_by_field_name("value").filter(|v| v.kind() == "object_type") {
             let names: Vec<&str> = v

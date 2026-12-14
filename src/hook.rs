@@ -1,13 +1,13 @@
 //! Claude Code hooks and agent names.
 //!
-//! - `ccp hook session-start`: starts the live view (if nothing listens on its
-//!   port) and tells Claude that ccp is there and how to name itself.
-//! - `ccp hook pre-tool`: refuses to Read/Grep .env files (values are secret)
+//! - `humle hook session-start`: starts the live view (if nothing listens on its
+//!   port) and tells Claude that humle is there and how to name itself.
+//! - `humle hook pre-tool`: refuses to Read/Grep .env files (values are secret)
 //!   and, once per file and session, turns a whole-file Read of a large source
-//!   file back to `ccp outline` / `ccp show`.
-//! - `ccp hook post-tool`: puts Read/Edit/Write into the live feed, so the live
-//!   view follows all of Claude's work, not only ccp calls.
-//! - `ccp hook install|uninstall`: adds or removes these in
+//!   file back to `humle outline` / `humle show`.
+//! - `humle hook post-tool`: puts Read/Edit/Write into the live feed, so the live
+//!   view follows all of Claude's work, not only humle calls.
+//! - `humle hook install|uninstall`: adds or removes these in
 //!   ~/.claude/settings.json.
 //!
 //! A hook must never get in Claude's way by failing: every error ends in a
@@ -54,17 +54,17 @@ fn load_agents() -> serde_json::Map<String, Value> {
         .unwrap_or_default()
 }
 
-/// The name registered for this session with `ccp agent`, if any.
+/// The name registered for this session with `humle agent`, if any.
 pub fn registered_name() -> Option<String> {
     let agents = load_agents();
     agents.get(&session_key(None))?.get("name")?.as_str().map(str::to_string)
 }
 
-/// `ccp agent --done`: drops this agent's name registration; the live feed
+/// `humle agent --done`: drops this agent's name registration; the live feed
 /// records it as done (see live::try_update), so the view lets it go.
 pub fn agent_done() -> anyhow::Result<String> {
     let name = live::agent();
-    let sub = std::env::var("CCP_AGENT").is_ok_and(|a| !a.trim().is_empty());
+    let sub = live::agent_env().is_some();
     let key = if sub { format!("agent:{name}") } else { session_key(None) };
     let mut agents = load_agents();
     if agents.remove(&key).is_some()
@@ -75,16 +75,16 @@ pub fn agent_done() -> anyhow::Result<String> {
         }
     // The feed update after this command must still credit `name`.
     // SAFETY: no other threads run at this point of the command.
-    unsafe { std::env::set_var("CCP_AGENT", &name) };
+    unsafe { std::env::set_var("HUMLE_AGENT", &name) };
     Ok(format!("{name} is done\n"))
 }
 
-/// `ccp agent [name] [--task text]`: registers (or shows) the name this
+/// `humle agent [name] [--task text]`: registers (or shows) the name this
 /// session's work appears under in the live view.
 pub fn agent(name: Option<String>, task: Option<String>) -> anyhow::Result<String> {
     // A subagent shares its parent's session id; when it runs under
-    // CCP_AGENT, registering must not rename the whole session.
-    let sub = std::env::var("CCP_AGENT").is_ok_and(|a| !a.trim().is_empty());
+    // HUMLE_AGENT, registering must not rename the whole session.
+    let sub = live::agent_env().is_some();
     let Some(name) = name else {
         return Ok(format!("{}\n", live::agent()));
     };
@@ -102,11 +102,11 @@ pub fn agent(name: Option<String>, task: Option<String>) -> anyhow::Result<Strin
     std::fs::write(&tmp, serde_json::to_string_pretty(&agents)?)?;
     std::fs::rename(&tmp, &path)?;
     if sub {
-        return Ok(format!("registered task for {name} (attribution comes from CCP_AGENT)\n"));
+        return Ok(format!("registered task for {name} (attribution comes from HUMLE_AGENT)\n"));
     }
     let shared = if key == "shell" { " (no Claude session found: applies to this machine's shell)" } else { "" };
     Ok(format!(
-        "registered as {name}{shared}. Subagents share their parent's session: they prefix every ccp command with CCP_AGENT=<name> instead.\n"
+        "registered as {name}{shared}. Subagents share their parent's session: they prefix every humle command with HUMLE_AGENT=<name> instead.\n"
     ))
 }
 
@@ -129,7 +129,7 @@ pub fn hook(event: &str) -> anyhow::Result<String> {
 
 fn session_start() -> Option<Value> {
     let _ = stdin_json();
-    let view = if std::env::var("CCP_UI").is_ok_and(|v| v == "0") {
+    let view = if std::env::var("HUMLE_UI").is_ok_and(|v| v == "0") {
         String::new()
     } else {
         match ui::ensure(ui::port()) {
@@ -138,10 +138,10 @@ fn session_start() -> Option<Value> {
         }
     };
     let text = format!(
-        "ccp is installed: use the ccp skill (ccp map / outline / show / refs / deps / overview, ccp replace / insert, ccp check for type checking and linting, ccp env) \
-         before reading whole source files; it costs far fewer tokens. Never read .env files: use `ccp env`.{view} \
-         When you are one of several agents on a task, first run `ccp agent <short-name> --task \"<what you are doing>\"` \
-         so your work shows under that name, and finish with `ccp agent --done`; a subagent that shares this session prefixes its ccp commands with CCP_AGENT=<short-name> (and ends with CCP_AGENT=<short-name> ccp agent --done)."
+        "humle (formerly ccp; `hml` is a short alias) is installed: use the humle skill (humle map / outline / show / refs / deps / overview, humle replace / insert, humle check for type checking and linting, humle env) \
+         before reading whole source files; it costs far fewer tokens. Never read .env files: use `humle env`.{view} \
+         When you are one of several agents on a task, first run `humle agent <short-name> --task \"<what you are doing>\"` \
+         so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done)."
     );
     Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
 }
@@ -168,18 +168,18 @@ fn pre_tool(input: &Value) -> Option<Value> {
     let tool = input["tool_name"].as_str()?;
     let ti = &input["tool_input"];
     if tool == "Grep" && ti["pattern"].is_string() && ti["path"].is_null() && ti["glob"].as_str().is_some_and(|g| g.contains(".env")) {
-        return deny("grepping .env files would print secret values; use `ccp env list` / `ccp env check`.".into());
+        return deny("grepping .env files would print secret values; use `humle env list` / `humle env check`.".into());
     }
     let cwd = input["cwd"].as_str().map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     let path = ti["file_path"].as_str().or_else(|| ti["path"].as_str()).map(|p| cwd.join(p))?;
     if is_env_file(&path) {
         return deny(format!(
-            "{} holds secret values, which must not enter the conversation. Use `ccp env list {0}` (key names), \
-             `ccp env check` (compare without values), `ccp env set KEY --gen ...` or `--stdin`.",
+            "{} holds secret values, which must not enter the conversation. Use `humle env list {0}` (key names), \
+             `humle env check` (compare without values), `humle env set KEY --gen ...` or `--stdin`.",
             path.display()
         ));
     }
-    if tool != "Read" || std::env::var("CCP_HOOK_NUDGE").is_ok_and(|v| v == "0") {
+    if tool != "Read" || std::env::var("HUMLE_HOOK_NUDGE").is_ok_and(|v| v == "0") {
         return None;
     }
     if !ti["offset"].is_null() || !ti["limit"].is_null() || Lang::from_path(&path).is_none() {
@@ -200,8 +200,8 @@ fn pre_tool(input: &Value) -> Option<Value> {
     std::fs::create_dir_all(seen_file.parent()?).ok()?;
     std::fs::write(&seen_file, format!("{seen}{key}\n")).ok()?;
     deny(format!(
-        "{} has {lines} lines. Read it with ccp first: `ccp outline {0}` (signatures, line numbers), \
-         then `ccp show <Symbol>` for the parts you need, or Read with offset/limit. \
+        "{} has {lines} lines. Read it with humle first: `humle outline {0}` (signatures, line numbers), \
+         then `humle show <Symbol>` for the parts you need, or Read with offset/limit. \
          If you really need the whole file, Read it again and it will go through.",
         path.display()
     ))
@@ -216,7 +216,7 @@ fn post_tool(input: &Value) {
     // Subagents' tool calls carry their agent type in newer Claude Code.
     if let Some(a) = input["agent_type"].as_str().filter(|a| !a.is_empty()) {
         // SAFETY of set_var: single-threaded at this point in a short-lived hook process.
-        unsafe { std::env::set_var("CCP_AGENT", a) };
+        unsafe { std::env::set_var("HUMLE_AGENT", a) };
     }
     let path = PathBuf::from(file);
     match tool {
@@ -256,11 +256,14 @@ fn claude_dir() -> anyhow::Result<PathBuf> {
     Ok(PathBuf::from(home).join(".claude"))
 }
 
-/// `ccp setup`: writes the embedded SKILL.md (+ VERSION) to
-/// ~/.claude/skills/ccp (or $CLAUDE_SKILLS_DIR/ccp) and installs the hooks.
+/// `humle setup`: writes the embedded SKILL.md (+ VERSION) to
+/// ~/.claude/skills/humle (or $CLAUDE_SKILLS_DIR/humle) and installs the hooks.
 pub fn setup(hooks: bool, uninstall: bool) -> anyhow::Result<String> {
     let skills = std::env::var_os("CLAUDE_SKILLS_DIR").map(PathBuf::from).map_or_else(|| claude_dir().map(|d| d.join("skills")), Ok)?;
-    let dir = skills.join("ccp");
+    let dir = skills.join("humle");
+    // The skill of ccp, this tool's old name, is replaced by humle's.
+    let old = skills.join("ccp");
+    let migrated = old.join("SKILL.md").is_file() && std::fs::remove_dir_all(&old).is_ok();
     if uninstall {
         let mut out = install(false)?;
         if dir.exists() {
@@ -273,6 +276,9 @@ pub fn setup(hooks: bool, uninstall: bool) -> anyhow::Result<String> {
     std::fs::write(dir.join("SKILL.md"), SKILL_MD)?;
     std::fs::write(dir.join("VERSION"), format!("{}\n", env!("CARGO_PKG_VERSION")))?;
     let mut out = format!("skill -> {} (new Claude Code sessions pick it up)\n", dir.join("SKILL.md").display());
+    if migrated {
+        out.push_str(&format!("removed the old ccp skill {}\n", old.display()));
+    }
     out.push_str(&if hooks { install(true)? } else { "hooks skipped (--no-hooks)\n".into() });
     Ok(out)
 }
@@ -283,14 +289,15 @@ fn install(add: bool) -> anyhow::Result<String> {
     let mut settings: Value = serde_json::from_str(&text).map_err(|e| anyhow::anyhow!("{} is not valid JSON: {e}", path.display()))?;
     let exe = std::env::current_exe()?.display().to_string();
     // Also match this binary's own path: a release may install it under another name.
-    let ours = |cmd: &str| cmd.contains("ccp hook ") || cmd.starts_with(&format!("{exe} hook "));
+    // `ccp hook ` matches the hooks of this tool's old name, which are replaced.
+    let ours = |cmd: &str| ["humle hook ", "hml hook ", "ccp hook "].iter().any(|p| cmd.contains(p)) || cmd.starts_with(&format!("{exe} hook "));
 
     let hooks = settings
         .as_object_mut()
         .ok_or_else(|| anyhow::anyhow!("{} is not a JSON object", path.display()))?
         .entry("hooks")
         .or_insert_with(|| json!({}));
-    // Drop earlier ccp entries, keep everything else as it was.
+    // Drop earlier humle entries, keep everything else as it was.
     if let Some(obj) = hooks.as_object_mut() {
         for groups in obj.values_mut() {
             if let Some(arr) = groups.as_array_mut() {
@@ -325,17 +332,18 @@ fn install(add: bool) -> anyhow::Result<String> {
         settings.as_object_mut().unwrap().remove("hooks");
     }
     std::fs::create_dir_all(&dir)?;
-    // Keep the backup from before ccp's first install; don't overwrite it.
-    let backup = path.with_extension("json.ccp-backup");
+    // Keep the backup from before the first install (also as ccp); don't overwrite it.
+    let old_backup = path.with_extension("json.ccp-backup");
+    let backup = if old_backup.exists() { old_backup } else { path.with_extension("json.humle-backup") };
     if path.exists() && !backup.exists() {
         std::fs::copy(&path, &backup)?;
     }
-    let tmp = path.with_extension("json.ccp-tmp");
+    let tmp = path.with_extension("json.humle-tmp");
     std::fs::write(&tmp, serde_json::to_string_pretty(&settings)? + "\n")?;
     std::fs::rename(&tmp, &path)?;
     Ok(if add {
-        format!("ccp hooks installed in {} (backup: settings.json.ccp-backup)\n", path.display())
+        format!("humle hooks installed in {} (backup: {})\n", path.display(), backup.display())
     } else {
-        format!("ccp hooks removed from {}\n", path.display())
+        format!("humle hooks removed from {}\n", path.display())
     })
 }

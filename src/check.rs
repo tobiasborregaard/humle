@@ -1,4 +1,4 @@
-//! `ccp check`: runs the project's own type checkers and linters (tsc,
+//! `humle check`: runs the project's own type checkers and linters (tsc,
 //! eslint, cargo clippy/check, ruff, mypy) and reports every finding as one
 //! line, `file:line:col code message`, with the offending source line, errors
 //! first. Tools print pages of context, colour and repeats; this keeps what is
@@ -324,7 +324,7 @@ fn java_tool(root: &Path) -> Option<Tool> {
         .collect();
     let mut hasher = std::hash::DefaultHasher::new();
     std::hash::Hash::hash(root, &mut hasher);
-    let out = std::env::temp_dir().join(format!("ccp-javac-{:x}", std::hash::Hasher::finish(&hasher)));
+    let out = std::env::temp_dir().join(format!("humle-javac-{:x}", std::hash::Hasher::finish(&hasher)));
     let mut args = vec!["-d".into(), out.display().to_string(), "-sourcepath".into(), sourcepath.join(":"), "-Xmaxerrs".into(), "500".into()];
     args.extend(files.iter().map(|f| f.display().to_string()));
     Some(Tool { name: "javac", program: javac, args, parse: parse_javac })

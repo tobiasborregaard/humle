@@ -1,15 +1,15 @@
 use std::path::Path;
 use std::process::Command;
 
-fn ccp(args: &[&str]) -> String {
+fn humle(args: &[&str]) -> String {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let out = Command::new(env!("CARGO_BIN_EXE_ccp"))
+    let out = Command::new(env!("CARGO_BIN_EXE_humle"))
         .args(args)
         .current_dir(fixtures)
-        .env("CCP_LIVE", "0")
+        .env("HUMLE_LIVE", "0")
         .output()
         .unwrap();
-    assert!(out.status.success(), "ccp {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "humle {args:?} failed: {}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8(out.stdout).unwrap()
 }
 
@@ -19,7 +19,7 @@ fn has(out: &str, line: &str) {
 
 #[test]
 fn map_rust_lists_signatures_without_bodies() {
-    let out = ccp(&["map", "rs"]);
+    let out = humle(&["map", "rs"]);
     has(&out, "rs/src/lib.rs (22L)");
     has(&out, "  9 pub fn start(cfg: Cfg) -> Client");
     has(&out, "  11 impl Client");
@@ -34,7 +34,7 @@ fn map_rust_lists_signatures_without_bodies() {
 
 #[test]
 fn map_pub_hides_private_but_keeps_trait_impls() {
-    let out = ccp(&["map", "rs", "--pub"]);
+    let out = humle(&["map", "rs", "--pub"]);
     assert!(!out.contains("fn secret"));
     assert!(!out.contains("mod tests"));
     has(&out, "    27 fn send(&self, _body: &[u8]) -> bool");
@@ -42,7 +42,7 @@ fn map_pub_hides_private_but_keeps_trait_impls() {
 
 #[test]
 fn map_degrades_to_names_when_over_limit() {
-    let out = ccp(&["map", "rs", "--limit", "6"]);
+    let out = humle(&["map", "rs", "--limit", "6"]);
     assert!(out.starts_with("(large: names only"), "{out}");
     has(&out, "  Config, Client{new, secret, send}, Send{send}");
     has(&out, "  start, tests");
@@ -50,95 +50,95 @@ fn map_degrades_to_names_when_over_limit() {
 
 #[test]
 fn map_typescript_and_python() {
-    let ts = ccp(&["map", "ts"]);
+    let ts = humle(&["map", "ts"]);
     has(&ts, "  10 const run = async (n: number): Promise<void> =>");
     has(&ts, "  15 type Big = { alpha, beta, gamma, delta, epsilon, zeta }");
     has(&ts, "    8 render(v: number): string");
-    let py = ccp(&["map", "py"]);
+    let py = humle(&["map", "py"]);
     has(&py, "  7 @decorator def handle(user: U) -> str");
     has(&py, "    4 def __init__(self, name)");
 }
 
 #[test]
 fn outline_has_ranges_docs_and_fields() {
-    let out = ccp(&["outline", "rs/src/net/client.rs"]);
+    let out = humle(&["outline", "rs/src/net/client.rs"]);
     has(&out, "    13-15 pub fn new(cfg: Config) -> Self");
     has(&out, "      // Makes a client.");
-    let ts = ccp(&["outline", "ts/src/util/format.ts"]);
+    let ts = humle(&["outline", "ts/src/util/format.ts"]);
     has(&ts, "    6 private count = 0");
     has(&ts, "      // Renders a value.");
-    let py = ccp(&["outline", "py/app.py"]);
+    let py = humle(&["outline", "py/app.py"]);
     has(&py, "    // Handle a user.");
 }
 
 #[test]
 fn show_qualified_symbol_with_docs_and_decorators() {
-    let out = ccp(&["show", "Client::new", "--in", "rs"]);
+    let out = humle(&["show", "Client::new", "--in", "rs"]);
     assert!(out.starts_with("== rs/src/net/client.rs:12-15 Client::new (method)\n    /// Makes a client.\n"), "{out}");
-    let ts = ccp(&["show", "Formatter.render", "--in", "ts"]);
+    let ts = humle(&["show", "Formatter.render", "--in", "ts"]);
     assert!(ts.contains("/** Renders a value. */"));
-    let py = ccp(&["show", "handle", "--in", "py"]);
+    let py = humle(&["show", "handle", "--in", "py"]);
     assert!(py.contains("@decorator\ndef handle"));
 }
 
 #[test]
 fn show_file_line_gives_innermost_symbol() {
-    let out = ccp(&["show", "rs/src/net/client.rs:18"]);
+    let out = humle(&["show", "rs/src/net/client.rs:18"]);
     assert!(out.starts_with("== rs/src/net/client.rs:17-19 Client::secret (method)"), "{out}");
 }
 
 #[test]
 fn refs_skip_comments_and_strings() {
-    let out = ccp(&["refs", "start", "--in", "rs"]);
+    let out = humle(&["refs", "start", "--in", "rs"]);
     assert!(out.starts_with("1 refs in 1 file\n"), "{out}");
     has(&out, "  9 def: pub fn start(cfg: Cfg) -> Client {");
-    let helper = ccp(&["refs", "helper", "--in", "rs"]);
+    let helper = humle(&["refs", "helper", "--in", "rs"]);
     assert!(helper.starts_with("3 refs in 3 files"), "{helper}");
 }
 
 #[test]
 fn deps_rust_modules_and_use_paths() {
-    let out = ccp(&["deps", "--root", "rs"]);
+    let out = humle(&["deps", "--root", "rs"]);
     has(&out, "  src/lib.rs -> src/net/client.rs, src/net/mod.rs, src/util.rs");
     has(&out, "  src/net/client.rs -> src/util.rs");
-    let util = ccp(&["deps", "--root", "rs", "rs/src/util.rs"]);
+    let util = humle(&["deps", "--root", "rs", "rs/src/util.rs"]);
     has(&util, "imported by (2):");
     has(&util, "  src/lib.rs {mod}");
-    let client = ccp(&["deps", "--root", "rs", "rs/src/net/client.rs"]);
+    let client = humle(&["deps", "--root", "rs", "rs/src/net/client.rs"]);
     has(&client, "  src/lib.rs {Client, Config}");
 }
 
 #[test]
 fn deps_typescript_index_reexport_and_dynamic_import() {
-    let out = ccp(&["deps", "--root", "ts"]);
+    let out = humle(&["deps", "--root", "ts"]);
     has(&out, "  src/index.ts -> src/util/format.ts, src/util/index.ts");
     has(&out, "  src/lazy.tsx -> src/util/format.ts");
-    let fmt = ccp(&["deps", "--root", "ts", "ts/src/util/format.ts"]);
+    let fmt = humle(&["deps", "--root", "ts", "ts/src/util/format.ts"]);
     has(&fmt, "  src/index.ts {format, Formatter, *}");
 }
 
 #[test]
 fn deps_python_packages_relative_and_submodules() {
-    let out = ccp(&["deps", "--root", "py"]);
+    let out = humle(&["deps", "--root", "py"]);
     has(&out, "  app.py -> pkg/models.py, pkg/service.py");
     has(&out, "  pkg/service.py -> pkg/models.py");
 }
 
 #[test]
 fn map_shows_generated_code_compactly() {
-    let out = ccp(&["map", "ts"]);
+    let out = humle(&["map", "ts"]);
     assert!(!out.contains("type Api ="), "{out}");
     has(&out, "generated code (do-not-edit headers; names only, --generated for signatures):");
     has(&out, "ts/src/gen/ (1 file, 2L)");
     has(&out, "  Api");
-    assert!(ccp(&["map", "ts", "--generated"]).contains("type Api = { id: string }"));
+    assert!(humle(&["map", "ts", "--generated"]).contains("type Api = { id: string }"));
     // Mapping only generated files shows them in full.
-    assert!(ccp(&["map", "ts/src/gen"]).contains("type Api = { id: string }"));
+    assert!(humle(&["map", "ts/src/gen"]).contains("type Api = { id: string }"));
 }
 
 #[test]
 fn map_falls_back_to_one_line_per_directory() {
-    let out = ccp(&["map", "ts", "--limit", "5"]);
+    let out = humle(&["map", "ts", "--limit", "5"]);
     assert!(out.starts_with("(very large: one line per directory"), "{out}");
     has(&out, "ts/src/util/ (2 files, 17L)");
     has(&out, "  format{format, Formatter{render, #hidden}}, index{Options}");
@@ -148,7 +148,7 @@ fn map_falls_back_to_one_line_per_directory() {
 fn piping_into_a_closed_reader_does_not_panic() {
     use std::process::Stdio;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_ccp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_humle"))
         .args(["refs", "format"])
         .current_dir(fixtures)
         .stdout(Stdio::piped())
@@ -163,7 +163,7 @@ fn piping_into_a_closed_reader_does_not_panic() {
 /* ------------------------- writes, in a scratch copy ------------------------- */
 
 fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("ccp-test-{name}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("humle-test-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -172,9 +172,9 @@ fn scratch(name: &str) -> std::path::PathBuf {
 fn run_in(dir: &Path, args: &[&str], stdin: &str, env: &[(&str, &str)]) -> (bool, String, String) {
     use std::io::Write;
     use std::process::Stdio;
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_ccp"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_humle"));
     cmd.args(args).current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    cmd.env("CCP_LIVE", "0");
+    cmd.env("HUMLE_LIVE", "0");
     for (k, v) in env {
         cmd.env(k, v);
     }
@@ -310,7 +310,7 @@ fn live_feed_records_graph_commands_and_edits() {
     std::fs::write(proj.join("Cargo.toml"), "[package]\nname = \"p\"\n").unwrap();
     std::fs::write(proj.join("src/lib.rs"), "mod a;\npub fn top() {}\n").unwrap();
     std::fs::write(proj.join("src/a.rs"), "pub fn f() {}\n").unwrap();
-    let env = [("CCP_LIVE", "1"), ("XDG_CACHE_HOME", cache.to_str().unwrap()), ("CCP_AGENT", "tester")];
+    let env = [("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", cache.to_str().unwrap()), ("HUMLE_AGENT", "tester")];
 
     assert!(run_in(&proj, &["show", "f"], "", &env).0);
     assert!(run_in(&proj, &["replace", "f"], "pub fn f() { top() }", &env).0);
@@ -318,8 +318,8 @@ fn live_feed_records_graph_commands_and_edits() {
     assert!(run_in(&proj, &["outline", "src/lib.rs"], "", &env).0);
 
     let live: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(cache.join("ccp/live.json")).unwrap()).unwrap();
-    assert!(std::fs::symlink_metadata(cache.join("ccp/live.json")).unwrap().file_type().is_symlink());
+        serde_json::from_str(&std::fs::read_to_string(cache.join("humle/live.json")).unwrap()).unwrap();
+    assert!(std::fs::symlink_metadata(cache.join("humle/live.json")).unwrap().file_type().is_symlink());
     let ids: Vec<&str> = live["nodes"].as_array().unwrap().iter().map(|n| n["id"].as_str().unwrap()).collect();
     assert_eq!(ids, ["src/a.rs", "src/b.rs", "src/lib.rs"]);
     assert_eq!(live["edges"][0]["source"], "src/lib.rs");
@@ -369,7 +369,7 @@ fn parallel_agents_do_not_lose_activity() {
             let (proj, cache_s) = (proj.clone(), cache_s.clone());
             std::thread::spawn(move || {
                 let agent = format!("agent-{i}");
-                run_in(&proj, &["show", "top"], "", &[("CCP_LIVE", "1"), ("XDG_CACHE_HOME", &cache_s), ("CCP_AGENT", &agent)])
+                run_in(&proj, &["show", "top"], "", &[("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", &cache_s), ("HUMLE_AGENT", &agent)])
             })
         })
         .collect();
@@ -377,7 +377,7 @@ fn parallel_agents_do_not_lose_activity() {
         assert!(h.join().unwrap().0);
     }
     let live: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(cache.join("ccp/live.json")).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(cache.join("humle/live.json")).unwrap()).unwrap();
     let mut agents: Vec<&str> = live["activity"].as_array().unwrap().iter().map(|a| a["agent"].as_str().unwrap()).collect();
     agents.sort();
     assert_eq!(agents, (0..8).map(|i| format!("agent-{i}")).collect::<Vec<_>>());
@@ -425,18 +425,18 @@ fn agent_names_show_in_the_feed() {
     std::fs::write(proj.join("Cargo.toml"), "[package]\nname = \"p\"\n").unwrap();
     std::fs::write(proj.join("src/lib.rs"), "pub fn top() {}\n").unwrap();
     let c = cache.to_str().unwrap();
-    let env = [("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "abcdef123")];
+    let env = [("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "abcdef123")];
     let (ok, out, _) = run_in(&proj, &["agent", "auth-review", "--task", "check refresh"], "", &env);
     assert!(ok && out.contains("registered as auth-review"));
     assert!(run_in(&proj, &["show", "top"], "", &env).0);
     // another session without a name falls back to claude-<id>
-    let other = [("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "zzz999")];
+    let other = [("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "zzz999")];
     assert!(run_in(&proj, &["show", "top"], "", &other).0);
     // a hook-reported Read shows up too
     let input = format!(r#"{{"tool_name":"Read","cwd":"{}","tool_input":{{"file_path":"{}/src/lib.rs"}}}}"#, proj.display(), proj.display());
     assert!(run_in(&proj, &["hook", "post-tool"], &input, &env).0);
     let live: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(cache.join("ccp/live.json")).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(cache.join("humle/live.json")).unwrap()).unwrap();
     let acts: Vec<(String, String)> = live["activity"]
         .as_array()
         .unwrap()
@@ -473,6 +473,44 @@ fn hook_install_is_idempotent_and_keeps_other_settings() {
 }
 
 #[test]
+fn migrates_from_ccp() {
+    let dir = scratch("migrate");
+    std::fs::create_dir_all(dir.join("skills/ccp")).unwrap();
+    std::fs::write(dir.join("skills/ccp/SKILL.md"), "old").unwrap();
+    std::fs::write(
+        dir.join("settings.json"),
+        r#"{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"/x/.cargo/bin/ccp hook session-start"}]}]}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("cache/ccp")).unwrap();
+    std::fs::write(dir.join("cache/ccp/agents.json"), "{}").unwrap();
+    let (c, x) = (dir.to_str().unwrap(), dir.join("cache"));
+    let env = [("CLAUDE_CONFIG_DIR", c), ("XDG_CACHE_HOME", x.to_str().unwrap()), ("HUMLE_LIVE", "1")];
+    let (ok, out, err) = run_in(&dir, &["setup"], "", &env);
+    assert!(ok, "{err}");
+    assert!(out.contains("removed the old ccp skill"), "{out}");
+    assert!(dir.join("skills/humle/SKILL.md").is_file() && !dir.join("skills/ccp").exists());
+    let s: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    let starts = s["hooks"]["SessionStart"].as_array().unwrap();
+    assert_eq!(starts.len(), 1);
+    assert!(starts[0]["hooks"][0]["command"].as_str().unwrap().ends_with("humle hook session-start"));
+    // the cache moves on the first command that uses it
+    assert!(run_in(&dir, &["agent", "--done"], "", &env).0);
+    assert!(dir.join("cache/humle/agents.json").exists() && !dir.join("cache/ccp").exists());
+    // `ccp` still works, with a note, except for hooks
+    #[cfg(unix)]
+    {
+        let ccp = dir.join("ccp");
+        std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_humle"), &ccp).unwrap();
+        let out = Command::new(&ccp).arg("--version").output().unwrap();
+        assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).starts_with("humle "));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("ccp is now humle"));
+        let out = Command::new(&ccp).args(["hook", "post-tool"]).env("HUMLE_LIVE", "0").output().unwrap();
+        assert!(out.status.success() && out.stderr.is_empty(), "{}", String::from_utf8_lossy(&out.stderr));
+    }
+}
+
+#[test]
 fn ui_serves_page_feed_and_clear() {
     let dir = scratch("ui");
     let cache = dir.join("cache");
@@ -481,9 +519,9 @@ fn ui_serves_page_feed_and_clear() {
     std::fs::write(proj.join("Cargo.toml"), "[package]\nname = \"p\"\n").unwrap();
     std::fs::write(proj.join("src/lib.rs"), "pub fn top() {}\n").unwrap();
     let c = cache.to_str().unwrap();
-    assert!(run_in(&proj, &["show", "top"], "", &[("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c)]).0);
+    assert!(run_in(&proj, &["show", "top"], "", &[("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c)]).0);
     let port = 46000 + (std::process::id() % 1000) as u16;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_ccp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_humle"))
         .args(["ui", "--port", &port.to_string()])
         .env("XDG_CACHE_HOME", &cache)
         .stderr(std::process::Stdio::null())
@@ -512,19 +550,19 @@ fn ui_serves_page_feed_and_clear() {
         let body = r.split("\r\n\r\n").nth(1).unwrap().to_string();
         serde_json::from_str::<serde_json::Value>(&body).unwrap()["activity"].as_array().unwrap().len()
     };
-    assert_eq!(activity(get("/ccp-live.json?t=1").unwrap()), 1);
+    assert_eq!(activity(get("/humle-live.json?t=1").unwrap()), 1);
     // another site may not clear history
-    let evil = req("POST /ccp-clear HTTP/1.1\r\nOrigin: https://evil.example\r\n\r\n".into()).unwrap();
+    let evil = req("POST /humle-clear HTTP/1.1\r\nOrigin: https://evil.example\r\n\r\n".into()).unwrap();
     assert!(!evil.starts_with("HTTP/1.1 200"));
-    assert_eq!(activity(get("/ccp-live.json").unwrap()), 1);
-    let ok = req(format!("POST /ccp-clear HTTP/1.1\r\nOrigin: http://localhost:{port}\r\n\r\n")).unwrap();
+    assert_eq!(activity(get("/humle-live.json").unwrap()), 1);
+    let ok = req(format!("POST /humle-clear HTTP/1.1\r\nOrigin: http://localhost:{port}\r\n\r\n")).unwrap();
     assert!(ok.starts_with("HTTP/1.1 200"));
-    assert_eq!(activity(get("/ccp-live.json").unwrap()), 0);
+    assert_eq!(activity(get("/humle-live.json").unwrap()), 0);
     // and from the command line
-    assert!(run_in(&proj, &["show", "top"], "", &[("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c)]).0);
+    assert!(run_in(&proj, &["show", "top"], "", &[("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c)]).0);
     let (ok, out, _) = run_in(&proj, &["clear"], "", &[("XDG_CACHE_HOME", c)]);
     assert!(ok && out.contains("cleared"));
-    assert_eq!(activity(get("/ccp-live.json").unwrap()), 0);
+    assert_eq!(activity(get("/humle-live.json").unwrap()), 0);
     child.kill().unwrap();
     let _ = child.wait();
 }
@@ -554,7 +592,7 @@ fn subagent_registration_keeps_the_session_name() {
     let c = c.to_str().unwrap();
     let main = [("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "same")];
     assert!(run_in(&dir, &["agent", "lead"], "", &main).0);
-    let sub = [("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "same"), ("CCP_AGENT", "helper")];
+    let sub = [("XDG_CACHE_HOME", c), ("CLAUDE_CODE_SESSION_ID", "same"), ("HUMLE_AGENT", "helper")];
     let (ok, out, _) = run_in(&dir, &["agent", "helper", "--task", "x"], "", &sub);
     assert!(ok && out.contains("task for helper"));
     let (_, out, _) = run_in(&dir, &["agent"], "", &main);
@@ -570,14 +608,14 @@ fn agents_finish_and_idle_ones_can_be_cleared() {
     std::fs::write(proj.join("Cargo.toml"), "[package]\nname = \"p\"\n").unwrap();
     std::fs::write(proj.join("src/lib.rs"), "pub fn top() {}\n").unwrap();
     let c = cache.to_str().unwrap();
-    let a = [("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CCP_AGENT", "worker")];
-    let b = [("CCP_LIVE", "1"), ("XDG_CACHE_HOME", c), ("CCP_AGENT", "other")];
+    let a = [("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c), ("HUMLE_AGENT", "worker")];
+    let b = [("HUMLE_LIVE", "1"), ("XDG_CACHE_HOME", c), ("HUMLE_AGENT", "other")];
     assert!(run_in(&proj, &["show", "top"], "", &a).0);
     assert!(run_in(&proj, &["show", "top"], "", &b).0);
     let (ok, out, _) = run_in(&proj, &["agent", "--done"], "", &a);
     assert!(ok && out.contains("worker is done"), "{out}");
     let feed = || -> serde_json::Value {
-        serde_json::from_str(&std::fs::read_to_string(cache.join("ccp/live.json")).unwrap()).unwrap()
+        serde_json::from_str(&std::fs::read_to_string(cache.join("humle/live.json")).unwrap()).unwrap()
     };
     let doc = feed();
     assert!(doc["done"]["worker"].is_u64());
@@ -599,7 +637,7 @@ fn show_and_refs_take_several_targets() {
     assert!(new < start, "{out}");
     // a failing target prints its error in place; the others still print
     let (ok, out, _) = run_in(&dir, &["show", "nosuch", "Client::new"], "", &[]);
-    assert!(ok && out.starts_with("ccp: no definition of `nosuch`") && out.contains("== src/net/client.rs:12-15"), "{out}");
+    assert!(ok && out.starts_with("humle: no definition of `nosuch`") && out.contains("== src/net/client.rs:12-15"), "{out}");
     let (ok, _, err) = run_in(&dir, &["show", "nosuch", "nothere"], "", &[]);
     assert!(!ok && err.contains("`nosuch`") && err.contains("`nothere`"), "{err}");
 
@@ -626,33 +664,33 @@ fn replace_lists_sites_a_struct_change_breaks() {
 
 #[test]
 fn outline_is_capped_with_a_footer() {
-    let out = ccp(&["outline", "rs", "--limit", "3"]);
+    let out = humle(&["outline", "rs", "--limit", "3"]);
     assert_eq!(out.lines().count(), 4, "{out}");
     assert!(out.lines().last().unwrap().starts_with("… ") && out.ends_with("more lines (use --limit 0)\n"), "{out}");
 }
 
 #[test]
 fn c_map_outline_show_refs_and_deps() {
-    let out = ccp(&["map", "c"]);
+    let out = humle(&["map", "c"]);
     has(&out, "c/include/list.h (26L)");
     has(&out, "  7 #define LIST_LEN(l) ((l)->len)");
     has(&out, "  15 typedef struct { … } List");
     has(&out, "  5 static struct node *new_node(int value)");
     assert!(!out.contains("LIST_H"), "header guard is not a macro worth listing:\n{out}");
-    assert!(!ccp(&["map", "c", "--pub"]).contains("new_node"));
+    assert!(!humle(&["map", "c", "--pub"]).contains("new_node"));
 
-    let out = ccp(&["outline", "c/include/list.h"]);
+    let out = humle(&["outline", "c/include/list.h"]);
     has(&out, "  10-13 struct node");
     has(&out, "    // A singly linked list node.");
     has(&out, "    12 struct node *next");
     has(&out, "    // Appends a value; returns the new length.");
 
     // the prototype and the definition
-    let out = ccp(&["show", "list_push", "--in", "c"]);
+    let out = humle(&["show", "list_push", "--in", "c"]);
     assert!(out.contains("== c/include/list.h:22-23 list_push (fn)") && out.contains("== c/src/list.c:12-17 list_push (fn)"), "{out}");
-    let out = ccp(&["refs", "List", "--in", "c"]);
+    let out = humle(&["refs", "List", "--in", "c"]);
     has(&out, "  18 def: } List;");
-    let out = ccp(&["deps", "c/src/main.c"]);
+    let out = humle(&["deps", "c/src/main.c"]);
     has(&out, "  c/include/list.h {*}");
     has(&out, "  c/src/util.h {*}");
     assert!(!out.contains("stdio"), "{out}");
@@ -660,7 +698,7 @@ fn c_map_outline_show_refs_and_deps() {
 
 #[test]
 fn cpp_classes_namespaces_and_out_of_class_methods() {
-    let out = ccp(&["outline", "cpp/src/shape.h"]);
+    let out = humle(&["outline", "cpp/src/shape.h"]);
     has(&out, "  4-33 namespace geo");
     has(&out, "    18-26 class Circle : public Shape");
     has(&out, "      21 double area() const override");
@@ -668,14 +706,14 @@ fn cpp_classes_namespaces_and_out_of_class_methods() {
     has(&out, "    28-31 template <typename T> T square(T x)");
 
     // `Circle::area` is declared in the header and defined in the .cpp
-    let out = ccp(&["show", "shape.cpp:Circle::area", "--in", "cpp"]);
+    let out = humle(&["show", "shape.cpp:Circle::area", "--in", "cpp"]);
     assert_eq!(out, "== cpp/src/shape.cpp:9-12 geo::Circle::area (method)\n// Pi r squared.\ndouble Circle::area() const {\n    return 3.14159 * square(r_);\n}\n");
     // the class, not its constructors
-    let out = ccp(&["show", "Circle", "--in", "cpp"]);
+    let out = humle(&["show", "Circle", "--in", "cpp"]);
     assert!(out.starts_with("== cpp/src/shape.h:18-26 geo::Circle (class)\n"), "{out}");
-    let out = ccp(&["refs", "area", "--in", "cpp"]);
+    let out = humle(&["refs", "area", "--in", "cpp"]);
     has(&out, "  10 def: double Circle::area() const {");
-    let out = ccp(&["deps", "cpp/src/main.cpp"]);
+    let out = humle(&["deps", "cpp/src/main.cpp"]);
     has(&out, "  cpp/src/shape.h {*}");
 }
 
@@ -722,7 +760,7 @@ fn check_runs_a_c_compiler_on_c_projects() {
 
 #[test]
 fn csharp_map_outline_show_and_refs() {
-    let out = ccp(&["map", "cs"]);
+    let out = humle(&["map", "cs"]);
     has(&out, "  1 namespace Acme.Models");
     has(&out, "  6 public record User(string Name, int Age = 0)");
     has(&out, "    16 T? Find(string name)");
@@ -733,27 +771,27 @@ fn csharp_map_outline_show_and_refs() {
     has(&out, "      39 public int Total { get; init; }");
     has(&out, "  43 public partial class UserService");
     assert!(!out.contains("_users = new()"), "fields stay out of the map:\n{out}");
-    assert!(!ccp(&["map", "--pub", "cs"]).contains("Score"));
+    assert!(!humle(&["map", "--pub", "cs"]).contains("Score"));
 
-    let out = ccp(&["outline", "cs/src/Services/UserService.cs"]);
+    let out = humle(&["outline", "cs/src/Services/UserService.cs"]);
     has(&out, "    // Keeps users in memory.");
     has(&out, "    12 private readonly Dictionary<string, User> _users = new()");
     has(&out, "    24-27 public User? Find(string name)");
 
-    let out = ccp(&["show", "UserService.Find", "Stats"]);
+    let out = humle(&["show", "UserService.Find", "Stats"]);
     assert!(out.contains("== cs/src/Services/UserService.cs:23-27 UserService::Find (method)\n        /// <summary>Looks a user up by name.</summary>"), "{out}");
     assert!(out.contains("UserService::Stats (class)"), "{out}");
-    let out = ccp(&["show", "cs/src/Services/UserService.cs:10"]);
+    let out = humle(&["show", "cs/src/Services/UserService.cs:10"]);
     assert!(out.contains("[Serializable]") && out.contains("UserService (class)"), "{out}");
 
-    let out = ccp(&["refs", "User", "--in", "cs"]);
+    let out = humle(&["refs", "User", "--in", "cs"]);
     has(&out, "  6 def: public record User(string Name, int Age = 0);");
     has(&out, "  11: svc.Save(new User(\"ada\", 36));");
 }
 
 #[test]
 fn csharp_deps_through_namespaces() {
-    let out = ccp(&["deps", "--root", "cs"]);
+    let out = humle(&["deps", "--root", "cs"]);
     has(&out, "  src/Program.cs -> src/Models/User.cs, src/Services/UserService.cs");
     has(&out, "  src/Services/UserService.cs -> src/Models/User.cs");
 }
@@ -781,30 +819,30 @@ fn csharp_edits_and_impact() {
 
 #[test]
 fn java_map_outline_show_refs() {
-    let map = ccp(&["map", "java"]);
+    let map = humle(&["map", "java"]);
     has(&map, "  6 public class User");
     has(&map, "    17 public String toString()");
     has(&map, "      28 ADMIN");
     has(&map, "  4 public record Point(int x, int y)");
     has(&map, "  6 public @interface Audited");
     has(&map, "    8 String value() default \"\"");
-    let pubs = ccp(&["map", "--pub", "java"]);
+    let pubs = humle(&["map", "--pub", "java"]);
     assert!(!pubs.contains("static class Cache") && pubs.contains("double area()"), "{pubs}");
-    let out = ccp(&["outline", "java/src/main/java/com/example/model/User.java"]);
+    let out = humle(&["outline", "java/src/main/java/com/example/model/User.java"]);
     has(&out, "    8 private final String name");
     has(&out, "      // Creates a user.");
     // `User` is the class, `User::User` its constructor.
-    let show = ccp(&["show", "User", "--in", "java"]);
+    let show = humle(&["show", "User", "--in", "java"]);
     assert!(show.starts_with("== java/src/main/java/com/example/model/User.java:5-41 User (class)"), "{show}");
-    let show = ccp(&["show", "User::User", "User.toString", "--in", "java"]);
+    let show = humle(&["show", "User::User", "User.toString", "--in", "java"]);
     assert!(show.contains("User::User (ctor)") && show.contains("    @Override\n    public String toString()"), "{show}");
-    let refs = ccp(&["refs", "roles", "--in", "java"]);
+    let refs = humle(&["refs", "roles", "--in", "java"]);
     assert!(refs.starts_with("1 refs in 1 file"), "{refs}");
 }
 
 #[test]
 fn deps_java_imports_wildcards_and_same_package() {
-    let out = ccp(&["deps", "--root", "java"]);
+    let out = humle(&["deps", "--root", "java"]);
     has(&out, "  src/main/java/com/example/App.java -> src/main/java/com/example/model/Point.java, src/main/java/com/example/model/User.java, src/main/java/com/example/util/Strings.java");
     has(&out, "  src/main/java/com/example/util/Strings.java -> src/main/java/com/example/model/User.java");
 }
@@ -829,7 +867,7 @@ fn java_edit_and_impact() {
 
 #[test]
 fn python_fields_decorators_async_and_relative_imports() {
-    let out = ccp(&["outline", "py/pkg/shapes.py"]);
+    let out = humle(&["outline", "py/pkg/shapes.py"]);
     has(&out, "  7-24 @dataclass(frozen=True) class Box");
     has(&out, "    11 width: int");
     has(&out, "    14 KIND = \"box\"");
@@ -837,11 +875,11 @@ fn python_fields_decorators_async_and_relative_imports() {
     has(&out, "    20-24 async def owner(self) -> User");
     has(&out, "      21-22 def pick()");
     has(&out, "    29 self.size = size");
-    let map = ccp(&["map", "py/pkg/shapes.py"]);
+    let map = humle(&["map", "py/pkg/shapes.py"]);
     assert!(!map.contains("width") && !map.contains("pick"), "fields and inner functions stay out of the map:\n{map}");
-    let show = ccp(&["show", "Box.width", "Plain.size", "--in", "py"]);
+    let show = humle(&["show", "Box.width", "Plain.size", "--in", "py"]);
     assert!(show.contains("Box::width (field)") && show.contains("Plain::size (field)"), "{show}");
-    let deps = ccp(&["deps", "py/pkg/shapes.py"]);
+    let deps = humle(&["deps", "py/pkg/shapes.py"]);
     has(&deps, "  py/pkg/models.py {*, User}");
 }
 

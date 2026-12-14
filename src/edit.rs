@@ -1,4 +1,4 @@
-//! `ccp replace` / `ccp insert`: change code by symbol name with the new
+//! `humle replace` / `humle insert`: change code by symbol name with the new
 //! text on stdin, so neither the old text nor the whole file has to be sent.
 //! A change that makes the file fail to parse (more syntax errors than
 //! before) is refused unless forced.
@@ -100,7 +100,7 @@ pub fn syntax_errors(lang: Lang, src: &str) -> Vec<usize> {
 }
 
 fn write_preserving(path: &Path, text: &str) -> anyhow::Result<()> {
-    let tmp = crate::script::tmp_path(path, "ccp-tmp");
+    let tmp = crate::script::tmp_path(path, "humle-tmp");
     std::fs::write(&tmp, text)?;
     if let Ok(meta) = std::fs::metadata(path) {
         std::fs::set_permissions(&tmp, meta.permissions())?;

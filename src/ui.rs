@@ -1,5 +1,5 @@
-//! `ccp ui`: serves the live view (assets/live.html, built into the binary:
-//! WebGPU graph, no framework) and the live feed on localhost. `ccp ui --ensure` starts it in the
+//! `humle ui`: serves the live view (assets/live.html, built into the binary:
+//! WebGPU graph, no framework) and the live feed on localhost. `humle ui --ensure` starts it in the
 //! background only when nothing is listening on the port yet.
 
 use std::io::{BufRead, BufReader, Write};
@@ -14,21 +14,21 @@ use crate::live;
 pub const DEFAULT_PORT: u16 = 6001;
 
 pub fn port() -> u16 {
-    std::env::var("CCP_UI_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
+    std::env::var("HUMLE_UI_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)
 }
 
 pub fn listening(port: u16) -> bool {
     TcpStream::connect_timeout(&([127, 0, 0, 1], port).into(), Duration::from_millis(150)).is_ok()
 }
 
-/// Starts `ccp ui` in the background unless something already listens on
+/// Starts `humle ui` in the background unless something already listens on
 /// the port. Returns the URL either way.
 pub fn ensure(port: u16) -> anyhow::Result<String> {
     let url = format!("http://localhost:{port}/");
     if listening(port) {
         return Ok(url);
     }
-    let exe = std::env::current_exe().context("cannot find the ccp binary")?;
+    let exe = std::env::current_exe().context("cannot find the humle binary")?;
     let mut cmd = std::process::Command::new(exe);
     cmd.args(["ui", "--port", &port.to_string()])
         .stdin(std::process::Stdio::null())
@@ -52,7 +52,7 @@ pub fn ensure(port: u16) -> anyhow::Result<String> {
 
 pub fn serve(port: u16) -> anyhow::Result<String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("port {port} is busy"))?;
-    eprintln!("ccp: live view at http://localhost:{port}/");
+    eprintln!("humle: live view at http://localhost:{port}/");
     for stream in listener.incoming().flatten() {
         std::thread::spawn(move || {
             let _ = handle(stream);
@@ -90,19 +90,19 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
     // `?root=<project root>`: one project's feed instead of the most recent one.
     let root = query.split('&').find_map(|kv| kv.strip_prefix("root=")).map(percent_decode);
     match (method, path) {
-        ("POST", "/ccp-clear") if origin_ok => match root.as_deref().map_or_else(live::clear_current, live::clear_root) {
+        ("POST", "/humle-clear") if origin_ok => match root.as_deref().map_or_else(live::clear_current, live::clear_root) {
             Some(()) => respond(&mut stream, "200 OK", "text/plain", b"cleared", false),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no feed", false),
         },
-        ("POST", "/ccp-prune") if origin_ok => match root.as_deref().map_or_else(live::prune_current, live::prune_root) {
+        ("POST", "/humle-prune") if origin_ok => match root.as_deref().map_or_else(live::prune_current, live::prune_root) {
             Some(names) => respond(&mut stream, "200 OK", "text/plain", names.join(",").as_bytes(), false),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no feed", false),
         },
-        ("GET" | "HEAD", "/ccp-projects.json") => match live::projects_json() {
+        ("GET" | "HEAD", "/humle-projects.json") => match live::projects_json() {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no projects", head),
         },
-        ("GET" | "HEAD", "/ccp-live.json") => match root.as_deref().map_or_else(live::live_path, live::feed_for).and_then(|p| std::fs::read(p).ok()) {
+        ("GET" | "HEAD", "/humle-live.json") => match root.as_deref().map_or_else(live::live_path, live::feed_for).and_then(|p| std::fs::read(p).ok()) {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no live feed yet", head),
         },

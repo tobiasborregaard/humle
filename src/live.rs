@@ -1,10 +1,10 @@
-//! Live feed for the codegraph UI (../codegraph): after every ccp call, the
+//! Live feed for the codegraph UI (../codegraph): after every humle call, the
 //! project graph (codegraph's `{root, nodes, edges}` format) and a log of
-//! what was looked at or edited go to `~/.cache/ccp/live.json`.
+//! what was looked at or edited go to `~/.cache/humle/live.json`.
 //!
 //! The graph is rebuilt only when the source files change (fingerprint of
 //! paths, sizes and mtimes); otherwise only the activity log is appended.
-//! Set `CCP_LIVE=0` to turn it off.
+//! Set `HUMLE_LIVE=0` to turn it off.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -96,10 +96,16 @@ fn push(file: &Path, symbol: Option<&str>, edit: bool) {
     }
 }
 
-/// Who ran this command: `CCP_AGENT` when set (subagents name themselves),
+/// The agent name from `HUMLE_AGENT`, or the old `CCP_AGENT` (still read for
+/// one release).
+pub fn agent_env() -> Option<String> {
+    ["HUMLE_AGENT", "CCP_AGENT"].iter().find_map(|k| std::env::var(k).ok().filter(|a| !a.trim().is_empty()))
+}
+
+/// Who ran this command: `HUMLE_AGENT` when set (subagents name themselves),
 /// else the Claude Code session, else `you` (a person at a shell).
 pub fn agent() -> String {
-    if let Some(a) = std::env::var("CCP_AGENT").ok().filter(|a| !a.trim().is_empty()) {
+    if let Some(a) = agent_env() {
         return a.trim().chars().take(40).collect();
     }
     if let Some(name) = crate::hook::registered_name() {
@@ -128,7 +134,13 @@ pub fn live_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("ccp").join("live.json"))
+    let dir = base.join("humle");
+    // Moves the cache of ccp (this tool's old name) over, once.
+    let old = base.join("ccp");
+    if !dir.exists() && old.is_dir() {
+        let _ = std::fs::rename(&old, &dir);
+    }
+    Some(dir.join("live.json"))
 }
 
 /// The enclosing git repository, else a directory with a manifest.
@@ -149,17 +161,17 @@ fn now_ms() -> u128 {
 
 /// Writes the live file. Errors are ignored: this must never break a command.
 pub fn update(command: &str, args: &[String], printed: usize) {
-    if std::env::var("CCP_LIVE").is_ok_and(|v| v == "0") {
+    if std::env::var("HUMLE_LIVE").is_ok_and(|v| v == "0") {
         return;
     }
     let _ = try_update(command, args, printed);
 }
 
-/// `ccp watch`: records file and git changes every `interval` until killed.
+/// `humle watch`: records file and git changes every `interval` until killed.
 pub fn watch(interval: std::time::Duration) -> anyhow::Result<String> {
     let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
     let path = project_feed(&root).ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
-    eprintln!("ccp watch: {} -> {} (Ctrl-C to stop)", root.display(), path.display());
+    eprintln!("humle watch: {} -> {} (Ctrl-C to stop)", root.display(), path.display());
     loop {
         let _ = try_update("watch", &[], 0);
         std::thread::sleep(interval);
@@ -195,7 +207,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
     let root = project_root()?;
     let path = project_feed(&root)?;
     std::fs::create_dir_all(path.parent()?).ok()?;
-    // Several agents may run ccp at once: one writer per project at a time.
+    // Several agents may run humle at once: one writer per project at a time.
     let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
     lock.lock().ok()?;
     let files: Vec<PathBuf> = source_files(&root).into_iter().filter_map(|f| f.canonicalize().ok()).collect();
@@ -272,7 +284,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
         (Some(p), true) => (p["nodes"].clone(), p["edges"].clone()),
         _ => build_graph(&root, &files),
     };
-    // Agents that finished (`ccp agent --done`) or were pruned: name -> time.
+    // Agents that finished (`humle agent --done`) or were pruned: name -> time.
     // The view hides an agent until it acts again after that time.
     let mut done = prev.as_ref().and_then(|p| p["done"].as_object().cloned()).unwrap_or_default();
     if command == "agent" && args.iter().any(|a| a == "--done") {
@@ -504,7 +516,7 @@ fn prune_feed(path: &Path, idle_ms: u64) -> Option<Vec<String>> {
     Some(pruned)
 }
 
-/// `ccp agent --prune`: idle agents of this project leave the live view.
+/// `humle agent --prune`: idle agents of this project leave the live view.
 pub fn prune(idle_ms: u64) -> anyhow::Result<String> {
     let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
     let path = project_feed(&root).ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
@@ -547,7 +559,7 @@ mod tests {
 
     #[test]
     fn worktrees_belong_to_their_main_checkout() {
-        let tmp = std::env::temp_dir().join(format!("ccp-wt-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("humle-wt-{}", std::process::id()));
         let main = tmp.join("repo");
         let wt = tmp.join("wt");
         let sub = tmp.join("sub");
