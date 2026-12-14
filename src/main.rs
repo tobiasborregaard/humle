@@ -187,7 +187,7 @@ enum Cmd {
     Check {
         /// Only findings under these files or directories.
         paths: Vec<PathBuf>,
-        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet); repeatable.
+        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, php, phpstan, ...); repeatable.
         #[arg(long = "tool")]
         #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "php", "phpstan"])]
         tools: Vec<String>,
