@@ -28,7 +28,7 @@ const SHOW_CONTENT: &[&str] = &[".nvmrc", ".node-version", ".python-version", ".
 
 const IGNORE_LISTS: &[&str] = &[".gitignore", ".dockerignore", ".prettierignore", ".eslintignore", ".npmignore", ".gitattributes"];
 
-const LOCKFILES: &[&str] = &["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "Gemfile.lock"];
+const LOCKFILES: &[&str] = &["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "Gemfile.lock", "go.sum"];
 
 const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "meson.build"];
 
@@ -66,6 +66,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Cpp) => "C++",
             Some(Lang::CSharp) => "C#",
             Some(Lang::Java) => "Java",
+            Some(Lang::Go) => "Go",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -460,15 +461,16 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
                 let _ = writeln!(out, "    deps: {}", truncate(deps.join(", "), 600));
             }
         }
-        "requirements.txt" | "go.mod" => {
+        "requirements.txt" => {
             let deps: Vec<&str> = text
                 .lines()
                 .map(str::trim)
-                .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('-') && *l != ")" && !l.starts_with("require ("))
+                .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('-') )
                 .collect();
             let _ = writeln!(out, "  {rel}: {}", truncate(deps.join(", "), 600));
         }
         "CMakeLists.txt" | "meson.build" => cc::manifest(&rel, &text, out),
+        "go.mod" => crate::golang::manifest(&rel, &text, out),
         _ if name.ends_with(".csproj") => {
             // `<TargetFramework>net8.0</TargetFramework>`, `<PackageReference Include="X" Version="1" />`
             let tag = |t: &str| text.split(&format!("<{t}>")).nth(1).and_then(|r| r.split('<').next()).unwrap_or("").to_string();

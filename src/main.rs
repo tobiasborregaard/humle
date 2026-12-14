@@ -1,5 +1,6 @@
 mod check;
 mod csharp;
+mod golang;
 mod edit;
 mod env;
 mod hook;
@@ -186,9 +187,9 @@ enum Cmd {
     Check {
         /// Only findings under these files or directories.
         paths: Vec<PathBuf>,
-        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet); repeatable.
+        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, go); repeatable.
         #[arg(long = "tool")]
-        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet"])]
+        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go"])]
         tools: Vec<String>,
         /// Only findings in files changed since HEAD (plus untracked); errors elsewhere are still shown, since the change likely caused them.
         #[arg(long)]
@@ -961,8 +962,8 @@ fn deps(file: Option<&Path>, root: &Path, with_symbols: bool) -> anyhow::Result<
 /// A string every importer of `file` must contain, if there is a cheap one.
 fn prefilter_key(file: &Path) -> Option<String> {
     let stem = file.file_stem()?.to_str()?;
-    if file.extension().is_some_and(|e| e == "cs") {
-        return None; // importers name the types, found through namespaces
+    if file.extension().is_some_and(|e| e == "cs" || e == "go") {
+        return None; // importers name types (C#) or package directories (Go)
     }
     let stem = stem.strip_suffix(".d").unwrap_or(stem);
     match stem {

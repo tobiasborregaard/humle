@@ -18,6 +18,7 @@ use crate::symbols::{collapse, truncate};
 use crate::walk::{display, source_files};
 
 mod cc;
+mod go;
 
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
@@ -136,6 +137,7 @@ impl Shapes {
             Lang::C | Lang::Cpp => s.cc(file, n),
             Lang::CSharp => s.csharp(file, n),
             Lang::Java => s.java(file, n),
+            Lang::Go => s.go(file, n),
         });
         if matches!(file.lang, Lang::C | Lang::Cpp) {
             s.dedup_declarations();
@@ -447,6 +449,7 @@ impl Change {
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => format!("struct literal{s} of {}", new.name),
             Change::Fields { new, lang: Lang::C | Lang::Cpp, .. } => format!("initializer{s} of {}", new.name),
+            Change::Fields { new, lang: Lang::Go, .. } => format!("composite literal{s} of {}", new.name),
             Change::Fields { new, .. } => format!("construction{s} of {}", new.name),
             Change::Params { new: f, .. } | Change::Gone { old: f, .. } => format!("call{s} of {}", f.key()),
         }
@@ -482,6 +485,7 @@ impl Change {
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => rust_literal_outdated(file, n, new),
             Change::Fields { old, new, lang: Lang::C | Lang::Cpp } => cc::initializer_outdated(file, n, old, new),
+            Change::Fields { old, new, lang: Lang::Go } => go::literal_outdated(file, n, old, new),
             Change::Fields { new, .. } => {
                 let ctor = Func {
                     name: new.name.clone(),
@@ -656,6 +660,8 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
         // `obj.m()`, `module.f()`, `Cls.static_m()`, `module.Cls()`: all fine
         "attribute" => field_text(file, callee, "attribute") == want,
         "member_expression" => field_text(file, callee, "property") == want,
+        // Go `pkg.F()`, `x.M()`
+        "selector_expression" => field_text(file, callee, "field") == want,
         "member_access_expression" => callee.child_by_field_name("name").is_some_and(|m| file.text(m).split('<').next() == Some(want)),
         _ => false,
     };
@@ -666,7 +672,7 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     for c in named(args) {
         match c.kind() {
             "line_comment" | "block_comment" | "comment" => continue,
-            "list_splat" | "dictionary_splat" | "spread_element" => a.unknown = true,
+            "list_splat" | "dictionary_splat" | "spread_element" | "variadic_argument" => a.unknown = true,
             "keyword_argument" => a.keywords.push(field_text(file, c, "name")),
             "argument" if c.child_by_field_name("name").is_some() => a.keywords.push(field_text(file, c, "name")),
             _ => {}

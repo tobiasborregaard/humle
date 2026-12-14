@@ -571,6 +571,9 @@ fn find_body(n: Node, depth: u8) -> Option<Node> {
     if let Some(b) = n.child_by_field_name("body") {
         return Some(b);
     }
+    if n.kind() == "struct_type" {
+        return n.named_child(0); // Go: its field_declaration_list
+    }
     if depth == 0 {
         return None;
     }
@@ -585,7 +588,7 @@ fn find_body(n: Node, depth: u8) -> Option<Node> {
         .filter(|c| {
             matches!(
                 c.kind(),
-                "variable_declarator" | "lexical_declaration" | "variable_declaration" | "function_definition" | "struct_specifier" | "class_specifier" | "union_specifier" | "enum_specifier"
+                "variable_declarator" | "lexical_declaration" | "variable_declaration" | "function_definition" | "struct_specifier" | "class_specifier" | "union_specifier" | "enum_specifier" | "type_spec" | "struct_type"
             )
         })
         .find_map(|c| find_body(c, depth - 1))

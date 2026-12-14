@@ -25,6 +25,7 @@ pub struct Project {
     /// Rust crate name (underscored) -> crate root file (lib.rs).
     crates: HashMap<String, PathBuf>,
     cs: crate::csharp::NsIndex,
+    go: crate::golang::GoIndex,
 }
 
 impl Project {
@@ -47,7 +48,8 @@ impl Project {
             }
         }
         let cs = crate::csharp::NsIndex::build(&files);
-        Project { root, files, crates, cs }
+        let go = crate::golang::GoIndex::build(&files);
+        Project { root, files, crates, cs, go }
     }
 
     fn known(&self, p: &Path) -> Option<PathBuf> {
@@ -68,6 +70,7 @@ impl Project {
             Lang::C | Lang::Cpp => self.cc_deps(file),
             Lang::CSharp => crate::csharp::deps(&self.cs, file),
             Lang::Java => self.java_deps(file),
+            Lang::Go => crate::golang::deps(&self.go, file),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();

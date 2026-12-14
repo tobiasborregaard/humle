@@ -891,3 +891,69 @@ fn python_edit_end_of_the_only_method_of_the_last_class() {
     assert!(ok, "{err}");
     assert_eq!(std::fs::read_to_string(dir.join("t.py")).unwrap(), "class P:\n    def __init__(self):\n        x = 1\n        self.y = 2\n");
 }
+
+#[test]
+fn go_map_outline_show_refs() {
+    let map = humle(&["map", "go"]);
+    has(&map, "go/models/user.go (28L)");
+    has(&map, "  1 package models");
+    has(&map, "  6 type User struct");
+    has(&map, "  13 type ID = string");
+    has(&map, "  16 const MaxAge = 150");
+    has(&map, "  7 const Guest");
+    has(&map, "  26 func (u *User) Greet() string");
+    has(&map, "  6 type Store interface");
+    has(&map, "    8 Put(u *models.User) error");
+    assert!(!humle(&["map", "--pub", "go"]).contains("defaultName"));
+
+    let out = humle(&["outline", "go/models/user.go"]);
+    has(&out, "  6-10 type User struct");
+    has(&out, "    // User is a customer.");
+    has(&out, "    9 Email string `json:\"email\"`");
+
+    let out = humle(&["show", "User.Greet", "Role::String", "Store.Put", "--in", "go"]);
+    assert!(out.contains("== go/models/user.go:25-28 User::Greet (method)\n// Greet says hello.\nfunc (u *User) Greet() string {"), "{out}");
+    assert!(out.contains("go/models/role.go:10-15 Role::String (method)"), "{out}");
+    assert!(out.contains("Store::Put (method)\n\tPut(u *models.User) error"), "{out}");
+
+    let out = humle(&["refs", "NewUser", "--in", "go"]);
+    has(&out, "  21 def: func NewUser(name string, age int) *User {");
+    has(&out, "  12: u := m.NewUser(\"ada\", 36)");
+}
+
+#[test]
+fn go_deps_through_go_mod() {
+    let out = humle(&["deps", "--root", "go"]);
+    has(&out, "  main.go -> internal/store/store.go, models/role.go, models/user.go");
+    has(&out, "  internal/store/store.go -> models/role.go, models/user.go");
+    let (_, out, _) = run_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go"), &["deps", "main.go"], "", &[]);
+    has(&out, "  models/user.go {NewUser, Admin}");
+    let (_, out, _) = run_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/go"), &["overview"], "", &[]);
+    has(&out, "  go.mod: module example.com/shop (go 1.22)");
+    has(&out, "    indirect (1): golang.org/x/sys@v0.20.0");
+}
+
+#[test]
+fn go_edits_and_impact() {
+    let dir = scratch("go");
+    std::fs::write(dir.join("go.mod"), "module ex.com/app\n\ngo 1.22\n").unwrap();
+    let models = "package main\n\ntype Point struct {\n\tX, Y int\n}\n\nfunc Sum(a, b int) int {\n\treturn a + b\n}\n";
+    let main = "package main\n\nfunc main() {\n\tp := Point{1, 2}\n\tq := &Point{X: 1}\n\t_ = Sum(p.X, q.Y)\n}\n";
+    std::fs::write(dir.join("models.go"), models).unwrap();
+    std::fs::write(dir.join("main.go"), main).unwrap();
+
+    let script = "@ Point end\nZ int\n@ Sum sub \"a, b int\" \"a, b, c int\"\n@ main end\n_ = p\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 composite literal of Point (fields +Z)") && out.contains("main.go:4"), "{out}");
+    assert!(out.contains("call of Sum ((a, b) -> (a, b, c))") && out.contains("main.go:6"), "{out}");
+    assert!(std::fs::read_to_string(dir.join("models.go")).unwrap().contains("\tX, Y int\n\tZ int\n}"));
+    assert!(std::fs::read_to_string(dir.join("main.go")).unwrap().contains("\t_ = Sum(p.X, q.Y)\n\t_ = p\n}"));
+
+    let (ok, _, err) = run_in(&dir, &["replace", "Sum"], "func Sum(a int {\n", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+    let (ok, _, err) = run_in(&dir, &["insert", "--after", "Sum"], "\nfunc Twice(a int) int { return 2 * a }\n", &[]);
+    assert!(ok, "{err}");
+    let (_, out, _) = run_in(&dir, &["show", "Twice"], "", &[]);
+    assert!(out.contains("func Twice(a int) int"), "{out}");
+}

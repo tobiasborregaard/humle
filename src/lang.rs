@@ -14,6 +14,7 @@ pub enum Lang {
     Cpp,
     CSharp,
     Java,
+    Go,
 }
 
 impl Lang {
@@ -28,6 +29,7 @@ impl Lang {
             "cc" | "cpp" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "ipp" | "tpp" | "inl" => Lang::Cpp,
             "cs" => Lang::CSharp,
             "java" => Lang::Java,
+            "go" => Lang::Go,
             _ => return None,
         })
     }
@@ -42,6 +44,7 @@ impl Lang {
             Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
+            Lang::Go => tree_sitter_go::LANGUAGE.into(),
         }
     }
 
