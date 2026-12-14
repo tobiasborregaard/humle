@@ -52,7 +52,7 @@ pub fn check(paths: &[PathBuf], only: &[String], changed: bool, limit: usize, wa
         .collect();
     let mut tools = detect(&root);
     if !only.is_empty() {
-        tools.retain(|t| only.iter().any(|o| o == t.name || (o == "cargo" && t.name.starts_with("cargo"))));
+        tools.retain(|t| only.iter().any(|o| o == t.name || t.name.split(' ').next() == Some(o.as_str())));
     }
     if tools.is_empty() {
         return Ok("no checkers found (looked for tsc, eslint, cargo, ruff, mypy)\n".into());
@@ -177,7 +177,7 @@ fn project_root() -> PathBuf {
     let markers = ["package.json", "Cargo.toml", "pyproject.toml", "setup.cfg", "requirements.txt"];
     let mut dir = cwd.as_path();
     loop {
-        if markers.iter().any(|m| dir.join(m).is_file()) {
+        if markers.iter().any(|m| dir.join(m).is_file()) || crate::csharp::build_target(dir).is_some() {
             return dir.to_path_buf();
         }
         match dir.parent() {
@@ -248,6 +248,12 @@ fn detect(root: &Path) -> Vec<Tool> {
                 parse: parse_colon,
             });
         }
+    if let Some(target) = crate::csharp::build_target(root)
+        && let Some(dotnet) = which("dotnet") {
+            let target = target.strip_prefix(root).unwrap_or(&target).display().to_string();
+            let args = ["build", &target, "--nologo", "-v", "q", "-clp:NoSummary", "-p:GenerateFullPaths=true"];
+            tools.push(Tool { name: "dotnet build", program: dotnet, args: args.map(String::from).to_vec(), parse: parse_dotnet });
+        }
     let py = root.join("pyproject.toml").is_file() || root.join("setup.cfg").is_file() || root.join("requirements.txt").is_file();
     if py {
         let venv = |n: &str| [".venv/bin", "venv/bin"].iter().map(|d| root.join(d).join(n)).find(|p| p.is_file()).or_else(|| which(n));
@@ -308,6 +314,26 @@ fn parse_tsc(text: &str, _root: &Path) -> Vec<Diag> {
         let (level, rest) = rest.split_once(' ').unwrap_or((rest, ""));
         let (code, msg) = rest.split_once(": ").unwrap_or(("", rest));
         out.push(Diag { error: level == "error", file: file.into(), line: l, col: c, code: code.into(), msg: msg.into(), tool: "" });
+    }
+    out
+}
+
+
+/// `/abs/File.cs(12,5): error CS1002: ; expected [/abs/App.csproj]`; MSBuild
+/// prints each finding once per project that builds the file.
+fn parse_dotnet(text: &str, root: &Path) -> Vec<Diag> {
+    let mut out: Vec<Diag> = Vec::new();
+    for mut d in parse_tsc(text, root) {
+        if d.code.is_empty() || d.file.extension().is_none_or(|e| e != "cs") {
+            continue;
+        }
+        if d.msg.ends_with(']')
+            && let Some(i) = d.msg.rfind(" [") {
+                d.msg.truncate(i);
+            }
+        if !out.contains(&d) {
+            out.push(d);
+        }
     }
     out
 }
@@ -404,6 +430,10 @@ mod tests {
         assert_eq!((e[0].code.as_str(), e[0].error), ("no-unused-vars", true));
         let f = parse_ruff(r#"[{"code":"F401","message":"`os` imported but unused","filename":"/r/a.py","location":{"row":1,"column":8}}]"#, r);
         assert_eq!((f[0].line, f[0].code.as_str()), (1, "F401"));
+        let d = parse_dotnet("/r/src/A.cs(3,9): error CS1002: ; expected [/r/App.csproj]\n/r/src/A.cs(3,9): error CS1002: ; expected [/r/App.csproj]\n/r/App.csproj : error MSB1009: Project file does not exist.\n/r/src/B.cs(1,1): warning CS0219: unused [/r/App.csproj]\n", r);
+        assert_eq!(d.len(), 2);
+        assert_eq!((d[0].line, d[0].col, d[0].code.as_str(), d[0].msg.as_str(), d[0].error), (3, 9, "CS1002", "; expected", true));
+        assert!(!d[1].error);
     }
 
     #[test]

@@ -13,6 +13,7 @@ const ALWAYS_SKIP: &[&str] = &[
     "__pycache__",
     ".venv",
     "venv",
+    "obj",
 ];
 
 /// Supported source files under `root` (or `root` itself if it is a file),

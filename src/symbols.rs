@@ -34,6 +34,7 @@ pub fn extract(file: &Parsed) -> Vec<Symbol> {
         Lang::Rust => rust_items(file, root, &mut out),
         Lang::Ts | Lang::Tsx => ts_items(file, root, 0, &mut out),
         Lang::Python => py_items(file, root, 0, &mut out),
+        Lang::CSharp => crate::csharp::items(file, root, &mut out),
     }
     out
 }

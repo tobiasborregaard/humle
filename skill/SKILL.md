@@ -1,6 +1,6 @@
 ---
 name: ccp
-description: Token-efficient code understanding, editing and checking with the `ccp` CLI (Rust, TypeScript/JavaScript, Python), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`ccp check`), work split across several agents (`ccp agent`), and any work that touches .env / secrets (names only, never values).
+description: Token-efficient code understanding, editing and checking with the `ccp` CLI (Rust, TypeScript/JavaScript, Python, C#), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`ccp check`), work split across several agents (`ccp agent`), and any work that touches .env / secrets (names only, never values).
 ---
 
 # ccp: structure first, bodies second
@@ -154,7 +154,7 @@ yourself, run:
 ```bash
 ccp check                 # every checker the project has, in parallel
 ccp check --changed       # findings in files changed since HEAD, plus errors anywhere (a change breaks callers)
-ccp check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy)
+ccp check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy, dotnet)
 ccp check src/pages/ai    # only findings under these paths
 ```
 
@@ -243,7 +243,7 @@ feed off.
 
 ## Limits
 
-- Languages: Rust, TS/JS, Python. Other files: fall back to Read/Grep.
+- Languages: Rust, TS/JS, Python, C#. Other files: fall back to Read/Grep.
 - `refs` matches identifier text (or plain text for dotted names), not
   resolved bindings, and never strings or comments: use Grep for routes,
   keys and messages.

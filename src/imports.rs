@@ -22,6 +22,7 @@ pub struct Project {
     files: HashSet<PathBuf>,
     /// Rust crate name (underscored) -> crate root file (lib.rs).
     crates: HashMap<String, PathBuf>,
+    cs: crate::csharp::NsIndex,
 }
 
 impl Project {
@@ -43,7 +44,8 @@ impl Project {
                 }
             }
         }
-        Project { root, files, crates }
+        let cs = crate::csharp::NsIndex::build(&files);
+        Project { root, files, crates, cs }
     }
 
     fn known(&self, p: &Path) -> Option<PathBuf> {
@@ -61,6 +63,7 @@ impl Project {
             Lang::Rust => self.rust_deps(file),
             Lang::Ts | Lang::Tsx => self.ts_deps(file),
             Lang::Python => self.py_deps(file),
+            Lang::CSharp => crate::csharp::deps(&self.cs, file),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();

@@ -129,7 +129,13 @@ impl Shapes {
             Lang::Rust => s.rust(file, n),
             Lang::Python => s.python(file, n),
             Lang::Ts | Lang::Tsx => s.ts(file, n),
+            Lang::CSharp => s.csharp(file, n),
         });
+        if file.lang == Lang::CSharp {
+            // Overloads cannot be told apart by name: leave them out.
+            let keys: Vec<String> = s.funcs.iter().map(Func::key).collect();
+            s.funcs.retain(|f| keys.iter().filter(|k| **k == f.key()).count() == 1);
+        }
         s
     }
 
@@ -285,6 +291,37 @@ impl Shapes {
         }
         self.funcs.push(Func { name: file.text(name).into(), owner, params, required, variadic, receiver });
     }
+
+
+    fn csharp(&mut self, file: &Parsed, n: Node) {
+        const TYPES: [&str; 4] = ["class_declaration", "struct_declaration", "record_declaration", "interface_declaration"];
+        // Records and primary constructors: `record Point(int X, int Y)`.
+        if TYPES.contains(&n.kind()) {
+            if let (Some(name), Some(ps)) = (n.child_by_field_name("name"), named(n).find(|c| c.kind() == "parameter_list")) {
+                let (fields, required, _, _) = cs_params(file, ps);
+                self.fields.push(Fields { name: file.text(name).into(), fields, required });
+            }
+            return;
+        }
+        let (name, ctor) = match n.kind() {
+            "method_declaration" | "local_function_statement" => (n.child_by_field_name("name"), false),
+            "constructor_declaration" => (n.child_by_field_name("name"), true),
+            _ => return,
+        };
+        let (Some(name), Some(ps)) = (name, n.child_by_field_name("parameters")) else { return };
+        let owner = if n.kind() == "local_function_statement" {
+            None
+        } else {
+            ancestor(n, &TYPES).map(|t| field_text(file, t, "name"))
+        };
+        let (params, required, variadic, this) = cs_params(file, ps);
+        let is_static = named(n).any(|c| c.kind() == "modifier" && file.text(c) == "static");
+        let name = if ctor { "constructor".to_string() } else { file.text(name).to_string() };
+        let receiver = !ctor && (this || !is_static);
+        // Extension methods: `x.M(a)` passes the `this` parameter as the receiver.
+        let (params, required) = if this { (params[1..].to_vec(), required.saturating_sub(1)) } else { (params, required) };
+        self.funcs.push(Func { name, owner, params, required, variadic, receiver });
+    }
 }
 
 fn named<'t>(n: Node<'t>) -> impl Iterator<Item = Node<'t>> {
@@ -428,6 +465,28 @@ fn call_name(f: &Func) -> &str {
     }
 }
 
+
+/// C# parameter names, how many have no default, `params`, and whether the
+/// first one is an extension method's `this`.
+fn cs_params(file: &Parsed, ps: Node) -> (Vec<String>, usize, bool, bool) {
+    let (mut names, mut required, mut variadic, mut this) = (Vec::new(), 0, false, false);
+    for (i, p) in named(ps).filter(|p| p.kind() == "parameter").enumerate() {
+        let mut cur = p.walk();
+        let kids: Vec<Node> = p.children(&mut cur).collect();
+        let modifier = |m: &str| kids.iter().any(|c| c.kind() == "modifier" && file.text(*c) == m);
+        if modifier("params") {
+            variadic = true;
+            continue;
+        }
+        this |= i == 0 && modifier("this");
+        if !kids.iter().any(|c| c.kind() == "=") {
+            required += 1;
+        }
+        names.push(field_text(file, p, "name"));
+    }
+    (names, required, variadic, this)
+}
+
 /// A Rust struct literal or pattern of `s` whose field set differs from the
 /// new one and has no `..rest` (which keeps it compiling).
 fn rust_literal_outdated(file: &Parsed, n: Node, s: &Fields) -> bool {
@@ -507,14 +566,21 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     let want = call_name(f);
     let ctor = want != f.name;
     let (callee, args) = match n.kind() {
+        "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
+        "object_creation_expression" => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "new_expression" => (n.child_by_field_name("constructor")?, n.child_by_field_name("arguments")?),
         _ => return None,
     };
-    let callee = if callee.kind() == "generic_function" { callee.child_by_field_name("function")? } else { callee };
+    let callee = match callee.kind() {
+        "generic_function" => callee.child_by_field_name("function")?,
+        "qualified_name" => callee.child_by_field_name("name")?,
+        _ => callee,
+    };
+    let callee = if callee.kind() == "generic_name" { callee.named_child(0)? } else { callee };
     let mut ufcs = false;
     let ok = match callee.kind() {
-        "identifier" => file.text(callee) == want && (f.owner.is_none() || ctor),
+        "identifier" => file.text(callee) == want && (f.owner.is_none() || ctor || file.lang == Lang::CSharp),
         "scoped_identifier" => {
             let path = callee.child_by_field_name("path").map(|p| base_name(file.text(p))).map(|p| {
                 if p == "Self" { impl_type(file, n).unwrap_or(p) } else { p }
@@ -530,6 +596,7 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
         // `obj.m()`, `module.f()`, `Cls.static_m()`, `module.Cls()`: all fine
         "attribute" => field_text(file, callee, "attribute") == want,
         "member_expression" => field_text(file, callee, "property") == want,
+        "member_access_expression" => callee.child_by_field_name("name").is_some_and(|m| file.text(m).split('<').next() == Some(want)),
         _ => false,
     };
     if !ok {
@@ -541,6 +608,7 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
             "line_comment" | "block_comment" | "comment" => continue,
             "list_splat" | "dictionary_splat" | "spread_element" => a.unknown = true,
             "keyword_argument" => a.keywords.push(field_text(file, c, "name")),
+            "argument" if c.child_by_field_name("name").is_some() => a.keywords.push(field_text(file, c, "name")),
             _ => {}
         }
         a.count += 1;
