@@ -20,7 +20,7 @@ mod cc;
 const SKIP_DIRS: &[&str] = &[
     ".git", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv",
     ".vite", ".next", ".nuxt", ".cache", ".turbo", ".parcel-cache", ".mypy_cache",
-    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit", "obj",
+    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit", "obj", ".zig-cache", "zig-cache", "zig-out",
 ];
 
 /// Version pins whose whole content is harmless and useful.
@@ -30,7 +30,7 @@ const IGNORE_LISTS: &[&str] = &[".gitignore", ".dockerignore", ".prettierignore"
 
 const LOCKFILES: &[&str] = &["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "Gemfile.lock"];
 
-const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "meson.build"];
+const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "meson.build", "build.zig.zon"];
 
 /// Keys listed per object level before `…+N`.
 const MAX_KEYS: usize = 14;
@@ -66,6 +66,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Cpp) => "C++",
             Some(Lang::CSharp) => "C#",
             Some(Lang::Java) => "Java",
+            Some(Lang::Zig) => "Zig",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -469,6 +470,7 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
             let _ = writeln!(out, "  {rel}: {}", truncate(deps.join(", "), 600));
         }
         "CMakeLists.txt" | "meson.build" => cc::manifest(&rel, &text, out),
+        "build.zig.zon" => crate::zig::manifest(&rel, &text, out),
         _ if name.ends_with(".csproj") => {
             // `<TargetFramework>net8.0</TargetFramework>`, `<PackageReference Include="X" Version="1" />`
             let tag = |t: &str| text.split(&format!("<{t}>")).nth(1).and_then(|r| r.split('<').next()).unwrap_or("").to_string();

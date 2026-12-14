@@ -483,7 +483,8 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
     };
     let line_indent = |n: Node| indent_of(&src[row_start(n.start_position().row)..]).to_string();
 
-    if file.lang == Lang::Python || !src[b.byte_range()].starts_with('{') {
+    let open = crate::zig::open_brace(b).unwrap_or(b.start_byte());
+    if file.lang == Lang::Python || !src[open..b.end_byte()].starts_with('{') {
         if file.lang != Lang::Python || b.kind() != "block" {
             bail!("body is not a block; use after/before \"marker\" instead");
         }
@@ -499,7 +500,6 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
         return Ok(vec![(at, at, reindent(body, &ind))]);
     }
 
-    let open = b.start_byte();
     let close = b.end_byte() - 1;
     let open_row = b.start_position().row;
     let close_row = b.end_position().row;
@@ -569,6 +569,9 @@ fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
 
 fn find_body(n: Node, depth: u8) -> Option<Node> {
     if let Some(b) = n.child_by_field_name("body") {
+        return Some(b);
+    }
+    if let Some(b) = crate::zig::body(n) {
         return Some(b);
     }
     if depth == 0 {

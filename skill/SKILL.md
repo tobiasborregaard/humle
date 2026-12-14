@@ -1,6 +1,6 @@
 ---
 name: humle
-description: Token-efficient code understanding, editing and checking with the `humle` CLI (Rust, TypeScript/JavaScript, Python, C, C++, Java, C#), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`humle check`), work split across several agents (`humle agent`), and any work that touches .env / secrets (names only, never values).
+description: Token-efficient code understanding, editing and checking with the `humle` CLI (Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Zig), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`humle check`), work split across several agents (`humle agent`), and any work that touches .env / secrets (names only, never values).
 ---
 
 # humle: structure first, bodies second
@@ -154,7 +154,7 @@ yourself, run:
 ```bash
 humle check                 # every checker the project has, in parallel
 humle check --changed       # findings in files changed since HEAD, plus errors anywhere (a change breaks callers)
-humle check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy, pyright, gradle, maven, javac, dotnet, clang-tidy, clang, gcc)
+humle check --tool tsc      # one tool (tsc, eslint, cargo, ruff, mypy, pyright, gradle, maven, javac, dotnet, clang-tidy, clang, gcc, zig)
 humle check src/pages/ai    # only findings under these paths
 ```
 
@@ -243,7 +243,7 @@ feed off.
 
 ## Limits
 
-- Languages: Rust, TS/JS, Python, C, C++, Java, C# (`.h` is C unless a
+- Languages: Rust, TS/JS, Python, C, C++, Java, C#, Zig (`.zig`, `.zon`; `.h` is C unless a
   same-named `.cpp` sits next to it or it uses classes/namespaces/templates).
   Other files: fall back to Read/Grep.
 - `refs` matches identifier text (or plain text for dotted names), not
@@ -257,7 +257,8 @@ feed off.
   Java follows `import`s and same-package class names; overloaded methods
   get no `may need updating` hints.
   C/C++ follows `#include "..."` (file dir, parents, `include/`, `src/`),
-  never `<system>` headers.
+  never `<system>` headers. Zig follows `@import("x.zig")`; package imports
+  named in build.zig.zon point at the manifest.
 - C/C++: out-of-class `Foo::bar` definitions show up as `Foo::bar`; a
   method declared in the class and defined in the `.cpp` matches twice, so
   edit it as `shape.cpp:Foo::bar`. Macros are listed but not expanded.

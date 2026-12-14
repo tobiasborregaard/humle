@@ -18,6 +18,7 @@ use crate::symbols::{collapse, truncate};
 use crate::walk::{display, source_files};
 
 mod cc;
+mod zig;
 
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
@@ -73,7 +74,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "build.zig"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -136,6 +137,7 @@ impl Shapes {
             Lang::C | Lang::Cpp => s.cc(file, n),
             Lang::CSharp => s.csharp(file, n),
             Lang::Java => s.java(file, n),
+            Lang::Zig => s.zig(file, n),
         });
         if matches!(file.lang, Lang::C | Lang::Cpp) {
             s.dedup_declarations();
@@ -611,6 +613,7 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     let (callee, args) = match n.kind() {
         "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "object_creation_expression" if file.lang == Lang::CSharp => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
+        "call_expression" if file.lang == Lang::Zig => return zig::call_args(file, n, f),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "new_expression" => (n.child_by_field_name("constructor")?, n.child_by_field_name("arguments")?),
         // Java: `m(..)`, `x.m(..)`, `Cls.m(..)`; `new Cls(..)`

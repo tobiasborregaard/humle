@@ -14,6 +14,8 @@ const ALWAYS_SKIP: &[&str] = &[
     ".venv",
     "venv",
     "obj",
+    "zig-cache",
+    "zig-out",
 ];
 
 /// Supported source files under `root` (or `root` itself if it is a file),
