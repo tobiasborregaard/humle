@@ -1,0 +1,76 @@
+---
+title: Quick start
+description: Find your way around a repo with humle, change it with one edit script and check it, in five minutes.
+---
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+humle works from the current directory. Open any repo in a supported language and try these in order. Inside Claude Code you don't need to type them: the [skill](/docs/guides/claude-code/) tells Claude when to use each one.
+
+<Steps>
+
+1. **Get the lay of the land.**
+
+   ```sh
+   humle overview
+   ```
+
+   Git state, languages, the layout, manifests and scripts, and every config file with its **key names only**, never values.
+
+2. **Map the code.**
+
+   ```sh
+   humle map            # the whole repo
+   humle map src/tui    # one directory
+   ```
+
+   Every file with its definitions as one-line signatures, prefixed by line number. The map always fits in 400 lines: on a big repo it degrades from full signatures to top-level names, to `Type{methods}`, to one line per directory. Map a subdirectory to get the detail back.
+
+3. **Look inside a file, then at one definition.**
+
+   ```sh
+   humle outline src/engine.rs
+   humle show Engine::sync_workspace
+   ```
+
+   `outline` lists symbols with line ranges, fields and the first doc line. `show` prints the definition whole, with its docs and attributes. It accepts whatever is quickest to type: `parse_config`, `Store.save`, `engine.rs:Engine::run`, `src/engine.rs:120` (the innermost symbol at that line) or `src/engine.rs:120-160`.
+
+4. **Find where it is used.**
+
+   ```sh
+   humle refs Engine SourceStatus
+   humle deps src/engine.rs
+   ```
+
+   `refs` reads the syntax tree, so its hits are real uses, never comments or strings, and definitions are marked `def`. `deps` shows what a file imports and who imports it; without a file, the whole graph and its hub files.
+
+5. **Change it.**
+
+   ```sh
+   humle edit <<'EOF'
+   @ SourceStatus end
+   pub path: String,
+   @ Engine::sync sub "timeout: 5" "timeout: 30"
+   EOF
+   ```
+
+   Each edit names a symbol and an operation and gives only the new lines. If the change adds a field or a parameter, the output ends with `may need updating:` and the struct literals or call sites that no longer fit. See [the edit script](/docs/reference/edit/).
+
+6. **Check it.**
+
+   ```sh
+   humle check --changed
+   ```
+
+   The type checkers and linters your project has, in parallel, one line per finding with its source line, errors first. A clean run is one line: `cargo clippy: ok`.
+
+</Steps>
+
+<Aside type="tip">
+Several targets fit in one call: `humle show A B::m file.rs:120` and `humle refs a b c`. One call is cheaper than three.
+</Aside>
+
+## Next
+
+- [Claude Code integration](/docs/guides/claude-code/): the skill and the hooks
+- [Several agents](/docs/guides/agents/): naming subagents for the live view
+- [Command reference](/docs/reference/commands/): every command and flag

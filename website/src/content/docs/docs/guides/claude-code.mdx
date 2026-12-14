@@ -1,0 +1,54 @@
+---
+title: Claude Code
+description: How humle works with Claude Code, through a skill that says when to use it and hooks that keep the session honest.
+---
+import { Aside } from '@astrojs/starlight/components';
+
+humle is built for [Claude Code](https://claude.com/claude-code). The installer sets up two things, and a new Claude Code session picks them up by itself.
+
+## The skill
+
+`~/.claude/skills/humle/SKILL.md` tells Claude when to reach for humle: **before** reading whole files to orient in a repo, to answer "how does X work", "where is Y" and "what uses Z", to change a whole function or class, to type check and lint after a change, when work is split over several agents, and whenever `.env` files or secrets are involved.
+
+It also teaches habits that save tokens:
+
+- orient with `overview`, then `map` (of a subdirectory on a big repo), then `outline` and `show`;
+- read a file only at the line ranges you need, and don't re-read after your own edits: trust the tool result;
+- make all the small changes of a step in **one** `humle edit` script, and ask for all the definitions you need in **one** `humle show A B C`;
+- check with `humle check`, not with pages of raw `tsc` or `clippy` output.
+
+## The hooks
+
+`humle hook install` adds three hooks to `~/.claude/settings.json` and keeps a backup:
+
+| When | What it does |
+|---|---|
+| **Session start** | Starts the [live view](/docs/guides/live-view/) and reminds Claude to use humle. |
+| **Before `Read` and `Grep`** | Refuses `.env` files (use `humle env`). A whole-file `Read` of a source file over 300 lines is sent back **once**, with a pointer to `humle outline` and `humle show`. A second try, or a read with offset and limit, goes through. |
+| **After `Read`, `Edit` and `Write`** | Records the file in the live view, and shows code that was just inserted. |
+
+The hooks never block work for good: the turned-back `Read` is a nudge, not a wall. `humle hook uninstall` removes them again.
+
+## Secrets
+
+The agent never needs to see a secret, so humle never prints one:
+
+```sh
+humle env                                     # key names per .env* file, empty ones marked
+humle env check                               # key × file matrix: set:A / empty / missing
+humle env set API_TOKEN --gen sha256          # also hex:N, sha512, base64:N, base64url:N, alnum:N, uuid
+humle env set DB_URL --from .env.prod:DB_URL --file .env.staging
+humle env rename OLD NEW
+humle env unset KEY
+```
+
+In `env check`, the same letter means the same value, so you can see that staging and production share a key without seeing the key. File permissions are kept, and new files are created `0600`.
+
+<Aside title="When a real secret must be set">
+Have the user run the command themselves, so the value never passes through the chat. In Claude Code, prefix it with `!`:
+`! humle env set STRIPE_KEY --stdin --file .env`, then paste the value or pipe it from a password manager.
+</Aside>
+
+## Without Claude Code
+
+Nothing in humle depends on Claude Code. Any agent that can run shell commands, or any person, can use it. Skip the hooks with the installer's no-hooks option.

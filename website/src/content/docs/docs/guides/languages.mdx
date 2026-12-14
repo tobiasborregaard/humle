@@ -1,0 +1,34 @@
+---
+title: Languages
+description: The languages humle understands, what it does in each, and the checkers humle check runs.
+---
+
+humle supports eight languages with the same commands. For each, it has a tree-sitter grammar for `map`, `outline`, `show`, `refs`, syntax-checked `edit`, `replace` and `insert`, and an import resolver for `deps`.
+
+| Language | Files | `deps` follows | `humle check` runs |
+|---|---|---|---|
+| **Rust** | `.rs` | `mod`, `use crate::`/`self::`/`super::`/workspace crates | `cargo clippy --workspace --all-targets` (or `cargo check`) |
+| **TypeScript / JavaScript** | `.ts .tsx .mts .cts .js .jsx .mjs .cjs` | relative, `@/`, `~/` and `src/` imports | `tsc` and `eslint` from `node_modules/.bin` |
+| **Python** | `.py .pyi` | `import` and `from … import` | `ruff` and `mypy` from the virtualenv |
+| **C** | `.c .h` | `#include "…"` | `clang-tidy`, `clang` or `gcc` |
+| **C++** | `.cc .cpp .cxx .hpp .hh .hxx` | `#include "…"` | `clang-tidy`, `clang` or `gcc` |
+| **Java** | `.java` | `import` | Gradle, Maven or `javac` |
+| **C#** | `.cs` | `using` | `dotnet build` |
+
+## The impact report
+
+When an edit changes a struct's or class's fields, or a function's parameters, humle lists the literals and call sites that no longer fit, with their source line. This works where the language has a clear shape for it (Rust, Python and TypeScript/JavaScript first), so the follow-up fix needs no extra lookup.
+
+## Coming
+
+**Go**, **PHP**, **Ruby** and **Zig** are next, with the same recipe: grammar, symbols, refs, deps, impact and check (`go vet`, `php -l`, `ruby -wc`, `zig ast-check`).
+
+## Anything else
+
+Files in other languages are skipped by the code commands. Fall back to grep and line ranges for them. `humle overview` still lists them, and `humle env` works in any project.
+
+## Limits
+
+- `refs` matches by name, not by resolved binding, so two unrelated `run` methods share hits. Narrow it with `--in DIR` or a qualified `show` target.
+- JavaScript written as anonymous callbacks (`route(/^\/x$/, async () => …)`) and big template literals outlines thinly: an anonymous handler has no name to show. Grep for the route string instead.
+- Generated code (a "do not edit" header, OpenAPI clients) shows as a names-only API surface in `map`. Pass `--generated` for full signatures.

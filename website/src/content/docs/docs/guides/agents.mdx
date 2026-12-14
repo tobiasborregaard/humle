@@ -1,0 +1,36 @@
+---
+title: Several agents
+description: Name the agents and subagents of a Claude Code session so the live view shows who works where.
+---
+
+When work is split across subagents, each one names itself, so the [live view](/docs/guides/live-view/) shows who is working where and on what.
+
+```sh
+humle agent lead --task "fix the login flow"                   # the main session, once
+HUMLE_AGENT=tester humle agent tester --task "regression tests" # a subagent registers
+HUMLE_AGENT=tester humle map src/auth                           # ...and prefixes every call
+HUMLE_AGENT=tester humle agent --done                           # its last command
+```
+
+## The three rules for subagents
+
+Subagents share their parent's session id, so humle can't tell them apart by itself. When you spawn subagents, put these rules and their name in their prompt:
+
+1. Register first: `HUMLE_AGENT=<name> humle agent <name> --task "..."`.
+2. Put `HUMLE_AGENT=<name>` in front of **every** humle command. The shell's working directory can reset between calls, so start each command with `cd <repo> &&`.
+3. Sign off last: `HUMLE_AGENT=<name> humle agent --done`, so the agent leaves the view instead of hanging there. The main session uses plain `humle agent --done`.
+
+Pick a short, role-like name (explorer, reviewer, tester, fixer, planner, docs, …): the name picks the agent's icon. `humle agent` without a name prints the current one.
+
+## Worktrees
+
+Agents often work in their own git worktree. Worktrees of a repo share its graph in the live view, and their agents are labelled `name ⎇ worktree`.
+
+## Tidying up
+
+```sh
+humle agent --prune            # clear agents idle for 2+ minutes
+humle agent --prune --idle 10  # or another number of minutes
+```
+
+The view also has a **clear idle** button, and drops agents that have been idle for 10 minutes by itself.

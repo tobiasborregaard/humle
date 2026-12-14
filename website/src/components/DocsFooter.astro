@@ -1,0 +1,16 @@
+---
+// Starlight's footer plus the brbb line, on every docs page.
+import Default from '@astrojs/starlight/components/Footer.astro';
+import BrbbMark from './BrbbMark.astro';
+import { SITE, hasDonate } from '../lib/site';
+---
+<Default><slot /></Default>
+<p class="brbb-docs-footer">
+	humle by <a href={SITE.orgUrl}><BrbbMark /></a>{' · '}© {SITE.year} brbb.dk{' · '}<a href="/license/">{SITE.licenseName}</a>{' · '}<a href="/support/">Support{hasDonate ? ' & donate' : ''}</a>{' · '}<a href={`mailto:${SITE.email}`}>{SITE.email}</a>{' · '}sibling of <a href="https://lily.brbb.dk" class="lily">lily</a>
+</p>
+<style>
+	.brbb-docs-footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--sl-color-hairline); font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); }
+	.brbb-docs-footer a { color: var(--sl-color-gray-2); }
+	.brbb-docs-footer a.lily { color: #8e74ff; }
+	:global([data-theme='light']) .brbb-docs-footer a.lily { color: #5131d6; }
+</style>

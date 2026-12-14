@@ -1,0 +1,26 @@
+{
+  "name": "humle-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "sh scripts/node.sh node_modules/astro/bin/astro.mjs dev",
+    "build": "sh scripts/node.sh node_modules/astro/bin/astro.mjs build",
+    "preview": "sh scripts/node.sh node_modules/astro/bin/astro.mjs preview",
+    "check": "sh scripts/node.sh node_modules/astro/bin/astro.mjs check",
+    "astro": "sh scripts/node.sh node_modules/astro/bin/astro.mjs",
+    "test:site": "sh scripts/node.sh scripts/check-site.mjs",
+    "check-site": "sh scripts/node.sh scripts/check-site.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.1",
+    "@astrojs/starlight-tailwind": "5.0.0",
+    "@tailwindcss/vite": "4.3.5",
+    "astro": "7.4.12",
+    "sharp": "0.35.5",
+    "tailwindcss": "4.3.5"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1",
+    "starlight-links-validator": "0.27.0"
+  }
+}
