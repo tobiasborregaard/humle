@@ -11,6 +11,7 @@ pub enum Lang {
     Tsx,
     Python,
     CSharp,
+    Java,
 }
 
 impl Lang {
@@ -21,6 +22,7 @@ impl Lang {
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Lang::Tsx,
             "py" | "pyi" => Lang::Python,
             "cs" => Lang::CSharp,
+            "java" => Lang::Java,
             _ => return None,
         })
     }
@@ -32,6 +34,7 @@ impl Lang {
             Lang::Tsx => tree_sitter_typescript::LANGUAGE_TSX.into(),
             Lang::Python => tree_sitter_python::LANGUAGE.into(),
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
+            Lang::Java => tree_sitter_java::LANGUAGE.into(),
         }
     }
 

@@ -9,7 +9,7 @@ line-numbered text instead of whole files. It also edits code by symbol
 name, runs your type checkers and linters as one-line findings, and manages
 `.env` files without a single secret value ever entering the conversation.
 
-Languages: **Rust, TypeScript/JavaScript, Python, C#.** Honours `.gitignore`.
+Languages: **Rust, TypeScript/JavaScript, Python, Java, C#.** Honours `.gitignore`.
 
 ```
 $ ccp show engine.rs:Engine::sync_workspace
@@ -159,9 +159,10 @@ ccp check src/pages          # findings under a path
 ```
 
 Runs whatever the project has: `tsc` and `eslint` from `node_modules/.bin`,
-`cargo clippy --workspace --all-targets` (or `cargo check`), `ruff` and
-`mypy` from the virtualenv, and `dotnet build` next to a `.sln`/`.csproj`.
-Each finding is one line plus the offending source line, errors first:
+`cargo clippy --workspace --all-targets` (or `cargo check`), `ruff`, `mypy`
+and `pyright` from the virtualenv, for Java `./gradlew compileJava`,
+`mvn compile`, or else `javac` on the changed files, and `dotnet build` next to a
+`.sln`/`.csproj`. Each finding is one line plus the offending source line, errors first:
 
 ```
 cargo clippy: 1 error (1 in unchanged files, shown: the change likely caused it)  [changed files only: 1]
@@ -252,8 +253,8 @@ every directory covered.
 ## How it works
 
 - **Parsing:** tree-sitter grammars for Rust, TypeScript/TSX/JavaScript,
-  Python and C#. Files are walked with `ignore` (gitignore-aware) and
-  parsed in parallel with `rayon`.
+  Python, Java and C#. Files are walked with `ignore` (gitignore-aware) and parsed in
+  parallel with `rayon`.
 - **Symbols:** one extractor turns every syntax tree into nested
   definitions with byte and line ranges, doc comments, attributes and
   decorators. `map`, `outline`, `show`, `replace` and `insert` all work from
@@ -261,9 +262,9 @@ every directory covered.
 - **References:** identifier nodes, never comments or strings. They match by
   name, not by resolved binding.
 - **Dependencies:** Rust `mod` / `use crate::|self::|super::|<workspace
-  crate>::`; TS relative, `@/`, `~/` and `src/` imports; Python imports;
-  C# `using`s, through an index of which files declare types in each
-  namespace.
+  crate>::`; TS relative, `@/`, `~/` and `src/` imports; Python imports (relative ones too); Java `import`s
+  (wildcards and same-package classes) via the `package` declaration; C# `using`s, through an
+  index of which files declare types in each namespace.
 - **Edits:** the new file is re-parsed before it is written. An edit that
   adds syntax errors is refused unless you pass `--force`.
 

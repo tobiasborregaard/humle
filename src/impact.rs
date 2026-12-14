@@ -71,7 +71,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -120,6 +120,8 @@ struct Shapes {
     lang: Option<Lang>,
     fields: Vec<Fields>,
     funcs: Vec<Func>,
+    /// Java overloads share a key: their changes cannot be told apart.
+    overloaded: BTreeSet<String>,
 }
 
 impl Shapes {
@@ -130,11 +132,13 @@ impl Shapes {
             Lang::Python => s.python(file, n),
             Lang::Ts | Lang::Tsx => s.ts(file, n),
             Lang::CSharp => s.csharp(file, n),
+            Lang::Java => s.java(file, n),
         });
-        if file.lang == Lang::CSharp {
-            // Overloads cannot be told apart by name: leave them out.
-            let keys: Vec<String> = s.funcs.iter().map(Func::key).collect();
-            s.funcs.retain(|f| keys.iter().filter(|k| **k == f.key()).count() == 1);
+        let mut seen = BTreeSet::new();
+        for f in &s.funcs {
+            if !seen.insert(f.key()) {
+                s.overloaded.insert(f.key());
+            }
         }
         s
     }
@@ -322,6 +326,34 @@ impl Shapes {
         let (params, required) = if this { (params[1..].to_vec(), required.saturating_sub(1)) } else { (params, required) };
         self.funcs.push(Func { name, owner, params, required, variadic, receiver });
     }
+
+    fn java(&mut self, file: &Parsed, n: Node) {
+        const TYPES: &[&str] = &["class_declaration", "interface_declaration", "enum_declaration", "record_declaration"];
+        match n.kind() {
+            "record_declaration" => {
+                let (Some(name), Some(ps)) = (n.child_by_field_name("name"), n.child_by_field_name("parameters")) else { return };
+                let fields: Vec<String> = named(ps).filter(|p| p.kind() == "formal_parameter").map(|p| field_text(file, p, "name")).collect();
+                self.fields.push(Fields { name: file.text(name).into(), required: fields.len(), fields });
+            }
+            "method_declaration" | "constructor_declaration" => {
+                let (Some(name), Some(ps)) = (n.child_by_field_name("name"), n.child_by_field_name("parameters")) else { return };
+                let owner = ancestor(n, TYPES).map(|c| field_text(file, c, "name"));
+                let ctor = n.kind() == "constructor_declaration";
+                let (mut params, mut variadic) = (Vec::new(), false);
+                for p in named(ps) {
+                    match p.kind() {
+                        "formal_parameter" => params.push(field_text(file, p, "name")),
+                        "spread_parameter" => variadic = true,
+                        _ => {}
+                    }
+                }
+                let is_static = named(n).any(|m| m.kind() == "modifiers" && file.text(m).split_whitespace().any(|w| w == "static"));
+                let name = if ctor { "<init>".to_string() } else { file.text(name).to_string() };
+                self.funcs.push(Func { name, owner, required: params.len(), params, variadic, receiver: !ctor && !is_static });
+            }
+            _ => {}
+        }
+    }
 }
 
 fn named<'t>(n: Node<'t>) -> impl Iterator<Item = Node<'t>> {
@@ -378,6 +410,9 @@ fn diff(old: &Shapes, new: &Shapes) -> Vec<Change> {
     }
     for o in &old.funcs {
         let key = o.key();
+        if old.overloaded.contains(&key) || new.overloaded.contains(&key) {
+            continue;
+        }
         match new.funcs.iter().find(|n| n.key() == key) {
             Some(n) if n.params != o.params || n.required != o.required || n.variadic != o.variadic => {
                 out.push(Change::Params { old: o.clone(), new: n.clone() })
@@ -460,7 +495,7 @@ impl Change {
 /// Name at call sites: the class for constructors.
 fn call_name(f: &Func) -> &str {
     match (&f.owner, f.name.as_str()) {
-        (Some(o), "__init__" | "constructor") => o,
+        (Some(o), "__init__" | "constructor" | "<init>") => o,
         _ => &f.name,
     }
 }
@@ -567,9 +602,19 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     let ctor = want != f.name;
     let (callee, args) = match n.kind() {
         "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
-        "object_creation_expression" => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
+        "object_creation_expression" if file.lang == Lang::CSharp => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "new_expression" => (n.child_by_field_name("constructor")?, n.child_by_field_name("arguments")?),
+        // Java: `m(..)`, `x.m(..)`, `Cls.m(..)`; `new Cls(..)`
+        "method_invocation" => {
+            let ok = !ctor && field_text(file, n, "name") == want;
+            return ok.then(|| java_args(n)).flatten();
+        }
+        "object_creation_expression" => {
+            let ty = field_text(file, n, "type");
+            let ok = (ctor || f.owner.is_none()) && base_name(ty.rsplit('.').next().unwrap_or(&ty)) == want;
+            return ok.then(|| java_args(n)).flatten();
+        }
         _ => return None,
     };
     let callee = match callee.kind() {
@@ -617,6 +662,14 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
         a.count = a.count.saturating_sub(1);
     }
     Some(a)
+}
+
+
+/// Arguments of a Java call or `new`.
+fn java_args(n: Node) -> Option<Args> {
+    let args = n.child_by_field_name("arguments")?;
+    let count = named(args).filter(|c| !c.kind().ends_with("comment")).count();
+    Some(Args { count, keywords: Vec::new(), unknown: false })
 }
 
 /* ------------------------------------------------------------ */
@@ -714,6 +767,19 @@ mod tests {
         // renamed parameter: only the keyword call breaks
         assert!(out.contains("1 call of area ((w, h) -> (width, h))") && out.contains("use.py:4"), "{out}");
         assert!(!out.contains("use.py:3"), "{out}");
+    }
+
+
+    #[test]
+    fn java_records_ctors_and_overloads() {
+        let def = "class G {\n    record P(int x) {}\n    G(int a) {}\n    int f(int a) { return a; }\n    int f(String s) { return 0; }\n    static int h(int a) { return a; }\n}\n";
+        let user = "class U {\n    void u() {\n        new G.P(1);\n        new G(1);\n        new G(1).f(2);\n        G.h(3);\n    }\n}\n";
+        let after = "class G {\n    record P(int x, int y) {}\n    G(int a, int b) {}\n    int f(int a, int b) { return a; }\n    int f(String s) { return 0; }\n    static int h(int a, int... more) { return a; }\n}\n";
+        let out = run(&[("G.java", def), ("U.java", user)], after).expect("hint");
+        assert!(out.contains("1 construction of P (fields +y)") && out.contains("U.java:3"), "{out}");
+        assert!(out.contains("2 calls of G::<init> ((a) -> (a, b))") && out.contains("U.java:4"), "{out}");
+        // overloaded `f` is skipped; `h` still accepts one argument
+        assert!(!out.contains("G::f") && !out.contains("G::h"), "{out}");
     }
 
     #[test]

@@ -28,7 +28,7 @@ const IGNORE_LISTS: &[&str] = &[".gitignore", ".dockerignore", ".prettierignore"
 
 const LOCKFILES: &[&str] = &["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "poetry.lock", "uv.lock", "Pipfile.lock", "bun.lockb", "composer.lock", "Gemfile.lock"];
 
-const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod"];
+const MANIFESTS: &[&str] = &["package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "go.mod", "pom.xml", "build.gradle", "build.gradle.kts"];
 
 /// Keys listed per object level before `…+N`.
 const MAX_KEYS: usize = 14;
@@ -61,6 +61,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Tsx) => "JavaScript",
             Some(Lang::Python) => "Python",
             Some(Lang::CSharp) => "C#",
+            Some(Lang::Java) => "Java",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -479,6 +480,36 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
                     let _ = writeln!(out, "    {label} ({}): {}", list.len(), truncate(list.join(", "), 900));
                 }
             }
+        }
+        "pom.xml" => {
+            // Text of every `<tag>` in `s`.
+            let tags = |s: &str, tag: &str| -> Vec<String> {
+                let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+                s.split(&open).skip(1).filter_map(|p| p.split_once(&close)).map(|(v, _)| v.trim().to_string()).collect()
+            };
+            // The project's own coordinates: outside <parent>, before <dependencies>.
+            let head = text.split("<dependencies>").next().unwrap_or("");
+            let own = match head.split_once("</parent>") {
+                Some((_, rest)) => rest,
+                None => head,
+            };
+            let coord: Vec<String> = ["groupId", "artifactId", "version"].iter().filter_map(|t| tags(own, t).into_iter().next()).collect();
+            let _ = writeln!(out, "  {rel}: {}", coord.join(":"));
+            let deps: Vec<String> = text.split("<dependencies>").skip(1).flat_map(|d| tags(d.split("</dependencies>").next().unwrap_or(""), "artifactId")).collect();
+            if !deps.is_empty() {
+                let _ = writeln!(out, "    deps ({}): {}", deps.len(), truncate(deps.join(", "), 600));
+            }
+        }
+        "build.gradle" | "build.gradle.kts" => {
+            // `implementation("g:a:v")`, `testImplementation 'g:a:v'`
+            let deps: Vec<String> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| ["implementation", "api", "compileOnly", "runtimeOnly", "testImplementation", "annotationProcessor"].iter().any(|k| l.starts_with(k)))
+                .filter_map(|l| l.split(['"', '\'']).nth(1))
+                .map(|d| d.split(':').take(2).collect::<Vec<_>>().join(":"))
+                .collect();
+            let _ = writeln!(out, "  {rel}: deps ({}): {}", deps.len(), truncate(deps.join(", "), 600));
         }
         _ => {}
     }

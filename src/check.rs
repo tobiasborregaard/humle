@@ -261,17 +261,70 @@ fn detect(root: &Path) -> Vec<Tool> {
             tools.push(Tool { name: "ruff", program: ruff, args: vec!["check".into(), "--output-format".into(), "json".into(), ".".into()], parse: parse_ruff });
         }
         let pyproject = std::fs::read_to_string(root.join("pyproject.toml")).unwrap_or_default();
-        if (root.join("mypy.ini").is_file() || pyproject.contains("[tool.mypy]"))
-            && let Some(mypy) = venv("mypy") {
-                tools.push(Tool {
-                    name: "mypy",
-                    program: mypy,
-                    args: vec![".".into(), "--no-color-output".into(), "--no-error-summary".into(), "--show-column-numbers".into()],
-                    parse: parse_colon,
-                });
-            }
+        let mypy_config = [".mypy.ini", "mypy.ini"].iter().any(|f| root.join(f).is_file())
+            || pyproject.contains("[tool.mypy]")
+            || std::fs::read_to_string(root.join("setup.cfg")).is_ok_and(|t| t.contains("[mypy]"));
+        if mypy_config && let Some(mypy) = venv("mypy") {
+            tools.push(Tool {
+                name: "mypy",
+                program: mypy,
+                args: vec![".".into(), "--no-color-output".into(), "--no-error-summary".into(), "--show-column-numbers".into()],
+                parse: parse_colon,
+            });
+        }
+        let pyright_config = root.join("pyrightconfig.json").is_file() || pyproject.contains("[tool.pyright]");
+        if pyright_config && let Some(pyright) = venv("pyright").or_else(|| bin("pyright")) {
+            tools.push(Tool { name: "pyright", program: pyright, args: vec!["--outputjson".into()], parse: parse_pyright });
+        }
+    }
+    if let Some(t) = java_tool(root) {
+        tools.push(t);
     }
     tools
+}
+
+/// Gradle (`gradlew` or `gradle`), Maven (`mvnw` or `mvn`), else `javac`
+/// on the changed `.java` files (all of them when none changed), with the
+/// source roots on `-sourcepath` and the classes written to a temp dir.
+fn java_tool(root: &Path) -> Option<Tool> {
+    // A wrapper may sit in a parent directory (multi-module builds).
+    let wrapper = |n: &str| root.ancestors().take(4).map(|d| d.join(n)).find(|p| p.is_file());
+    let gradle = ["build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"].iter().any(|f| root.join(f).is_file());
+    if gradle || root.join("gradlew").is_file() {
+        let program = wrapper("gradlew").or_else(|| which("gradle"))?;
+        let args = ["compileJava", "-q", "--console=plain"].map(String::from).to_vec();
+        return Some(Tool { name: "gradle", program, args, parse: parse_javac });
+    }
+    if root.join("pom.xml").is_file() {
+        let program = wrapper("mvnw").or_else(|| which("mvn"))?;
+        let args = ["-q", "-B", "compile"].map(String::from).to_vec();
+        return Some(Tool { name: "maven", program, args, parse: parse_javac });
+    }
+    let javac = which("javac")?;
+    let java = |p: &Path| p.extension().is_some_and(|e| e == "java");
+    let mut files: Vec<PathBuf> = changed_files(root).into_iter().filter(|f| java(f) && root.join(f).is_file()).collect();
+    if files.is_empty() {
+        files = crate::walk::source_files(root)
+            .into_iter()
+            .filter(|f| java(f))
+            .map(|f| f.strip_prefix(root).map(Path::to_path_buf).unwrap_or(f))
+            .collect();
+    }
+    if files.is_empty() {
+        return None;
+    }
+    let sourcepath: Vec<String> = ["src/main/java", "src/test/java", "src"]
+        .iter()
+        .filter(|d| root.join(d).is_dir())
+        .map(|d| d.to_string())
+        .chain(std::iter::once(".".to_string()))
+        .collect();
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(root, &mut hasher);
+    let out = std::env::temp_dir().join(format!("ccp-javac-{:x}", std::hash::Hasher::finish(&hasher)));
+    let mut args = vec!["-d".into(), out.display().to_string(), "-sourcepath".into(), sourcepath.join(":"), "-Xmaxerrs".into(), "500".into()];
+    args.extend(files.iter().map(|f| f.display().to_string()));
+    Some(Tool { name: "javac", program: javac, args, parse: parse_javac })
 }
 
 fn run(tool: &Tool, root: &Path) -> Report {
@@ -411,6 +464,97 @@ fn parse_ruff(text: &str, _root: &Path) -> Vec<Diag> {
         .collect()
 }
 
+
+/// `pyright --outputjson`: `generalDiagnostics` with 0-based ranges.
+fn parse_pyright(text: &str, _root: &Path) -> Vec<Diag> {
+    let start = text.find('{').map_or("", |i| &text[i..]);
+    let Some(Ok(v)) = serde_json::Deserializer::from_str(start).into_iter::<Value>().next() else { return vec![] };
+    let Some(items) = v["generalDiagnostics"].as_array() else { return vec![] };
+    items
+        .iter()
+        .filter(|m| matches!(m["severity"].as_str(), Some("error" | "warning")))
+        .map(|m| Diag {
+            error: m["severity"] == "error",
+            file: m["file"].as_str().unwrap_or("").into(),
+            line: m["range"]["start"]["line"].as_u64().unwrap_or(0) as usize + 1,
+            col: m["range"]["start"]["character"].as_u64().unwrap_or(0) as usize + 1,
+            code: m["rule"].as_str().unwrap_or("").into(),
+            msg: m["message"].as_str().unwrap_or("").lines().next().unwrap_or("").into(),
+            tool: "",
+        })
+        .collect()
+}
+
+/// javac / Gradle: `File.java:12: error: msg`, then the source line, a
+/// caret line (the column) and `symbol:` / `location:` details.
+/// Maven: `[ERROR] /p/File.java:[12,5] msg`, details on `[ERROR]   symbol: ...` lines.
+fn parse_javac(text: &str, _root: &Path) -> Vec<Diag> {
+    let mut out: Vec<Diag> = Vec::new();
+    // Index in `out` of the diagnostic whose details follow, if any.
+    let mut open: Option<usize> = None;
+    for raw in text.lines() {
+        let (maven, line) = match raw.strip_prefix("[ERROR] ").or_else(|| raw.strip_prefix("[WARNING] ")) {
+            Some(rest) => (Some(raw.starts_with("[ERROR]")), rest),
+            None => (None, raw),
+        };
+        let trimmed = line.trim();
+        if let Some(i) = open {
+            if trimmed.starts_with("symbol:") {
+                let detail = trimmed.trim_start_matches("symbol:").split_whitespace().collect::<Vec<_>>().join(" ");
+                let _ = write!(out[i].msg, " ({detail})");
+                continue;
+            }
+            if trimmed.starts_with("location:") {
+                continue;
+            }
+            if maven.is_none() && !trimmed.is_empty() && trimmed.chars().all(|c| c == '^') && out[i].col == 0 {
+                out[i].col = line.find('^').map_or(0, |c| c + 1);
+                continue;
+            }
+        }
+        let Some(j) = line.find(".java:") else {
+            // javac prints the source line under the message: keep the
+            // details open. A Maven line without a file closes them.
+            if maven.is_some() {
+                open = None;
+            }
+            continue;
+        };
+        let file = line[..j + 5].trim();
+        let rest = &line[j + 6..];
+        let (l, col, rest) = if let Some(r) = rest.strip_prefix('[') {
+            // Maven: `[12,5] msg`
+            let Some((pos, msg)) = r.split_once(']') else { continue };
+            let (l, c) = pos.split_once(',').unwrap_or((pos, "0"));
+            let (Ok(l), Ok(c)) = (l.trim().parse::<usize>(), c.trim().parse::<usize>()) else { continue };
+            let level = if maven == Some(true) { "error" } else { "warning" };
+            (l, c, format!("{level}: {}", msg.trim()))
+        } else {
+            let Some((l, msg)) = rest.split_once(':') else { continue };
+            let Ok(l) = l.trim().parse::<usize>() else { continue };
+            (l, 0, msg.trim().to_string())
+        };
+        let Some((level, msg)) = rest.split_once(": ") else { continue };
+        let level = level.trim();
+        if !matches!(level, "error" | "warning") {
+            continue;
+        }
+        let (code, msg) = match msg.strip_prefix('[').and_then(|m| m.split_once("] ")) {
+            Some((c, m)) => (c.to_string(), m.to_string()),
+            None => (String::new(), msg.to_string()),
+        };
+        let d = Diag { error: level == "error", file: file.into(), line: l, col, code, msg, tool: "" };
+        // Maven repeats every error in its failure summary.
+        if out.iter().any(|o| o.file == d.file && o.line == d.line && o.col == d.col && o.msg.starts_with(&d.msg)) {
+            open = None;
+            continue;
+        }
+        out.push(d);
+        open = Some(out.len() - 1);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,6 +578,24 @@ mod tests {
         assert_eq!(d.len(), 2);
         assert_eq!((d[0].line, d[0].col, d[0].code.as_str(), d[0].msg.as_str(), d[0].error), (3, 9, "CS1002", "; expected", true));
         assert!(!d[1].error);
+    }
+
+
+    #[test]
+    fn java_and_pyright_parsers() {
+        let r = Path::new("/r");
+        let javac = "src/A.java:12: error: cannot find symbol\n        Foo x = null;\n        ^\n  symbol:   class Foo\n  location: class A\nsrc/B.java:3: warning: [deprecation] old() in C has been deprecated\n    old();\n    ^\nNote: Some input files use unchecked operations.\n1 error\n";
+        let j = parse_javac(javac, r);
+        assert_eq!(j.len(), 2);
+        assert_eq!((j[0].line, j[0].col, j[0].error, j[0].msg.as_str()), (12, 9, true, "cannot find symbol (class Foo)"));
+        assert_eq!((j[1].code.as_str(), j[1].error), ("deprecation", false));
+        let maven = "[ERROR] COMPILATION ERROR :\n[ERROR] /r/src/A.java:[12,9] cannot find symbol\n[ERROR]   symbol:   class Foo\n[ERROR]   location: class A\n[INFO] 1 error\n[ERROR] Failed to execute goal ...: Compilation failure\n[ERROR] /r/src/A.java:[12,9] cannot find symbol\n[ERROR]   symbol:   class Foo\n";
+        let m = parse_javac(maven, r);
+        assert_eq!(m.len(), 1);
+        assert_eq!((m[0].line, m[0].col, m[0].msg.as_str()), (12, 9, "cannot find symbol (class Foo)"));
+        let p = parse_pyright(r#"{"version":"1","generalDiagnostics":[{"file":"/r/a.py","severity":"error","message":"x is not defined","range":{"start":{"line":2,"character":4},"end":{"line":2,"character":5}},"rule":"reportUndefinedVariable"},{"file":"/r/a.py","severity":"information","message":"i"}]}"#, r);
+        assert_eq!(p.len(), 1);
+        assert_eq!((p[0].line, p[0].col, p[0].code.as_str()), (3, 5, "reportUndefinedVariable"));
     }
 
     #[test]

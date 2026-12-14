@@ -521,7 +521,7 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
             out.push((trim, close, format!("\n{text}{closing_indent}")));
         }
         // Rust struct fields / enum variants: the old last one needs a comma.
-        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body" | "enum_member_declaration_list")
+        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body" | "enum_member_declaration_list") && !members.iter().any(|m| m.kind() == "enum_body_declarations")
             && let Some(last) = members.iter().rev().find(|n| !n.kind().contains("comment"))
             && !src[last.end_byte()..].trim_start().starts_with(',')
         {
@@ -550,7 +550,9 @@ fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
         if n.start_byte() < s.full_start || n.end_byte() > s.full_end || n.parent().is_none() {
             break;
         }
-        if n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end {
+        // A Python class body (`block`) starts at its first statement: when that is
+        // also the last one, the block spans exactly the method.
+        if (n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end) && n.kind() != "block" {
             best = Some(n);
         }
         n = n.parent()?;

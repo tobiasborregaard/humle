@@ -55,7 +55,7 @@ fn map_typescript_and_python() {
     has(&ts, "  15 type Big = { alpha, beta, gamma, delta, epsilon, zeta }");
     has(&ts, "    8 render(v: number): string");
     let py = ccp(&["map", "py"]);
-    has(&py, "  7 def handle(user: U) -> str");
+    has(&py, "  7 @decorator def handle(user: U) -> str");
     has(&py, "    4 def __init__(self, name)");
 }
 
@@ -688,4 +688,79 @@ fn csharp_edits_and_impact() {
 
     let (ok, _, err) = run_in(&dir, &["replace", "Main.Sum"], "    static int Sum(int a {", &[]);
     assert!(!ok && err.contains("refused"), "{err}");
+}
+
+#[test]
+fn java_map_outline_show_refs() {
+    let map = ccp(&["map", "java"]);
+    has(&map, "  6 public class User");
+    has(&map, "    17 public String toString()");
+    has(&map, "      28 ADMIN");
+    has(&map, "  4 public record Point(int x, int y)");
+    has(&map, "  6 public @interface Audited");
+    has(&map, "    8 String value() default \"\"");
+    let pubs = ccp(&["map", "--pub", "java"]);
+    assert!(!pubs.contains("static class Cache") && pubs.contains("double area()"), "{pubs}");
+    let out = ccp(&["outline", "java/src/main/java/com/example/model/User.java"]);
+    has(&out, "    8 private final String name");
+    has(&out, "      // Creates a user.");
+    // `User` is the class, `User::User` its constructor.
+    let show = ccp(&["show", "User", "--in", "java"]);
+    assert!(show.starts_with("== java/src/main/java/com/example/model/User.java:5-41 User (class)"), "{show}");
+    let show = ccp(&["show", "User::User", "User.toString", "--in", "java"]);
+    assert!(show.contains("User::User (ctor)") && show.contains("    @Override\n    public String toString()"), "{show}");
+    let refs = ccp(&["refs", "roles", "--in", "java"]);
+    assert!(refs.starts_with("1 refs in 1 file"), "{refs}");
+}
+
+#[test]
+fn deps_java_imports_wildcards_and_same_package() {
+    let out = ccp(&["deps", "--root", "java"]);
+    has(&out, "  src/main/java/com/example/App.java -> src/main/java/com/example/model/Point.java, src/main/java/com/example/model/User.java, src/main/java/com/example/util/Strings.java");
+    has(&out, "  src/main/java/com/example/util/Strings.java -> src/main/java/com/example/model/User.java");
+}
+
+#[test]
+fn java_edit_and_impact() {
+    let dir = scratch("java");
+    let src = dir.join("src/main/java/p");
+    std::fs::create_dir_all(&src).unwrap();
+    std::fs::write(dir.join("pom.xml"), "<project/>").unwrap();
+    std::fs::write(src.join("A.java"), "package p;\n\npublic class A {\n    public enum E { X, Y }\n\n    public int f(int a) {\n        return a;\n    }\n}\n").unwrap();
+    std::fs::write(src.join("B.java"), "package p;\n\nclass B {\n    int g(A a) {\n        return a.f(1);\n    }\n}\n").unwrap();
+    let script = "@ A end\nint h() { return 0; }\n@ A::E end\nZ\n@ A::f before \"return a\"\na++;\n";
+    let (ok, _, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    let a = std::fs::read_to_string(src.join("A.java")).unwrap();
+    assert!(a.contains("        a++;\n        return a;") && a.contains("X, Y,\n        Z\n    }") && a.ends_with("    int h() { return 0; }\n}\n"), "{a}");
+    let (ok, out, err) = run_in(&dir, &["replace", "A::f"], "    public int f(int a, int b) {\n        return a + b;\n    }\n", &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 call of A::f ((a) -> (a, b))") && out.contains("B.java:5"), "{out}");
+}
+
+#[test]
+fn python_fields_decorators_async_and_relative_imports() {
+    let out = ccp(&["outline", "py/pkg/shapes.py"]);
+    has(&out, "  7-24 @dataclass(frozen=True) class Box");
+    has(&out, "    11 width: int");
+    has(&out, "    14 KIND = \"box\"");
+    has(&out, "    16-18 @property def area(self) -> int");
+    has(&out, "    20-24 async def owner(self) -> User");
+    has(&out, "      21-22 def pick()");
+    has(&out, "    29 self.size = size");
+    let map = ccp(&["map", "py/pkg/shapes.py"]);
+    assert!(!map.contains("width") && !map.contains("pick"), "fields and inner functions stay out of the map:\n{map}");
+    let show = ccp(&["show", "Box.width", "Plain.size", "--in", "py"]);
+    assert!(show.contains("Box::width (field)") && show.contains("Plain::size (field)"), "{show}");
+    let deps = ccp(&["deps", "py/pkg/shapes.py"]);
+    has(&deps, "  py/pkg/models.py {*, User}");
+}
+
+#[test]
+fn python_edit_end_of_the_only_method_of_the_last_class() {
+    let dir = scratch("py-last");
+    std::fs::write(dir.join("t.py"), "class P:\n    def __init__(self):\n        x = 1\n").unwrap();
+    let (ok, _, err) = run_in(&dir, &["edit"], "@ P::__init__ end\nself.y = 2\n", &[]);
+    assert!(ok, "{err}");
+    assert_eq!(std::fs::read_to_string(dir.join("t.py")).unwrap(), "class P:\n    def __init__(self):\n        x = 1\n        self.y = 2\n");
 }
