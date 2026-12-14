@@ -1,0 +1,5 @@
+require_relative "lib/shop"
+
+task :default do
+  puts Shop::VERSION
+end

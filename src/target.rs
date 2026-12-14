@@ -78,7 +78,7 @@ pub fn resolve(query: &str, within: &Path) -> anyhow::Result<Vec<Target>> {
 
     let segs: Vec<&str> = query
         .split("::")
-        .flat_map(|s| s.split('.'))
+        .flat_map(|s| s.split(['.', '#']))
         .filter(|s| !s.is_empty())
         .collect();
     let Some(&last) = segs.last() else { bail!("empty symbol") };

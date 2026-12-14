@@ -73,7 +73,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "Gemfile"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -136,6 +136,7 @@ impl Shapes {
             Lang::C | Lang::Cpp => s.cc(file, n),
             Lang::CSharp => s.csharp(file, n),
             Lang::Java => s.java(file, n),
+            Lang::Ruby => s.funcs.extend(crate::ruby::method_shape(file, n).map(|(name, owner, params, required, variadic, receiver)| Func { name, owner, params, required, variadic, receiver })),
         });
         if matches!(file.lang, Lang::C | Lang::Cpp) {
             s.dedup_declarations();
@@ -503,7 +504,7 @@ impl Change {
 /// Name at call sites: the class for constructors.
 fn call_name(f: &Func) -> &str {
     match (&f.owner, f.name.as_str()) {
-        (Some(o), "__init__" | "constructor" | "<init>") => o,
+        (Some(o), "__init__" | "constructor" | "<init>" | "initialize") => o,
         _ => &f.name,
     }
 }
@@ -609,6 +610,10 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     let want = call_name(f);
     let ctor = want != f.name;
     let (callee, args) = match n.kind() {
+        "call" if file.lang == Lang::Ruby => {
+        let (count, keywords, unknown) = crate::ruby::call_args(file, n, want, ctor, f.owner.as_deref(), f.receiver)?;
+        return Some(Args { count, keywords, unknown });
+        }
         "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "object_creation_expression" if file.lang == Lang::CSharp => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),

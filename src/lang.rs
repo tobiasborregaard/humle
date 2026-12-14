@@ -14,11 +14,14 @@ pub enum Lang {
     Cpp,
     CSharp,
     Java,
+    /// `.rb`, `.rake`, `.gemspec`, `Gemfile`, `Rakefile`.
+    Ruby,
 }
 
 impl Lang {
     pub fn from_path(path: &Path) -> Option<Lang> {
-        Some(match path.extension()?.to_str()? {
+        let Some(ext) = path.extension() else { return crate::ruby::by_file_name(path) };
+        Some(match ext.to_str()? {
             "rs" => Lang::Rust,
             "ts" | "mts" | "cts" => Lang::Ts,
             "tsx" | "js" | "jsx" | "mjs" | "cjs" => Lang::Tsx,
@@ -28,6 +31,7 @@ impl Lang {
             "cc" | "cpp" | "cxx" | "c++" | "hpp" | "hh" | "hxx" | "h++" | "ipp" | "tpp" | "inl" => Lang::Cpp,
             "cs" => Lang::CSharp,
             "java" => Lang::Java,
+            "rb" | "rake" | "gemspec" => Lang::Ruby,
             _ => return None,
         })
     }
@@ -42,6 +46,7 @@ impl Lang {
             Lang::Cpp => tree_sitter_cpp::LANGUAGE.into(),
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
+            Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
         }
     }
 
