@@ -18,6 +18,7 @@ use crate::symbols::{collapse, truncate};
 use crate::walk::{display, source_files};
 
 mod cc;
+mod php;
 
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
@@ -136,6 +137,7 @@ impl Shapes {
             Lang::C | Lang::Cpp => s.cc(file, n),
             Lang::CSharp => s.csharp(file, n),
             Lang::Java => s.java(file, n),
+            Lang::Php => s.php(file, n),
         });
         if matches!(file.lang, Lang::C | Lang::Cpp) {
             s.dedup_declarations();
@@ -606,6 +608,9 @@ impl Args {
 
 /// The arguments of `n` if it is a call of `f`.
 fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
+    if file.lang == Lang::Php {
+        return php::call_args(file, n, f);
+    }
     let want = call_name(f);
     let ctor = want != f.name;
     let (callee, args) = match n.kind() {

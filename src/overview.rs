@@ -20,7 +20,7 @@ mod cc;
 const SKIP_DIRS: &[&str] = &[
     ".git", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv",
     ".vite", ".next", ".nuxt", ".cache", ".turbo", ".parcel-cache", ".mypy_cache",
-    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit", "obj",
+    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit", "obj", "vendor",
 ];
 
 /// Version pins whose whole content is harmless and useful.
@@ -66,6 +66,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Cpp) => "C++",
             Some(Lang::CSharp) => "C#",
             Some(Lang::Java) => "Java",
+            Some(Lang::Php) => "PHP",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -100,7 +101,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             && rel.components().next().is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'));
         if LOCKFILES.contains(&name) {
             lockfiles.push(rel.display().to_string());
-        } else if MANIFESTS.contains(&name) || name.ends_with(".csproj") {
+        } else if MANIFESTS.contains(&name) || name.ends_with(".csproj") || name == "composer.json" {
             manifests.push(path.to_path_buf());
         } else if in_dot_dir {
             // Big dot dirs (skills, caches) are summarised by their first two levels.
@@ -469,6 +470,7 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
             let _ = writeln!(out, "  {rel}: {}", truncate(deps.join(", "), 600));
         }
         "CMakeLists.txt" | "meson.build" => cc::manifest(&rel, &text, out),
+        "composer.json" => crate::php::composer_summary(&rel, &text, out),
         _ if name.ends_with(".csproj") => {
             // `<TargetFramework>net8.0</TargetFramework>`, `<PackageReference Include="X" Version="1" />`
             let tag = |t: &str| text.split(&format!("<{t}>")).nth(1).and_then(|r| r.split('<').next()).unwrap_or("").to_string();

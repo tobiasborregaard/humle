@@ -14,6 +14,7 @@ const ALWAYS_SKIP: &[&str] = &[
     ".venv",
     "venv",
     "obj",
+    "vendor",
 ];
 
 /// Supported source files under `root` (or `root` itself if it is a file),
