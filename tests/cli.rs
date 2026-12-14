@@ -630,3 +630,62 @@ fn outline_is_capped_with_a_footer() {
     assert_eq!(out.lines().count(), 4, "{out}");
     assert!(out.lines().last().unwrap().starts_with("… ") && out.ends_with("more lines (use --limit 0)\n"), "{out}");
 }
+
+#[test]
+fn csharp_map_outline_show_and_refs() {
+    let out = ccp(&["map", "cs"]);
+    has(&out, "  1 namespace Acme.Models");
+    has(&out, "  6 public record User(string Name, int Age = 0)");
+    has(&out, "    16 T? Find(string name)");
+    has(&out, "  4 namespace Acme.Services");
+    has(&out, "  10 public partial class UserService : IRepo<User>");
+    has(&out, "    16 public string Label { get; set; } = \"users\"");
+    has(&out, "    18 public UserService(string label)");
+    has(&out, "      39 public int Total { get; init; }");
+    has(&out, "  43 public partial class UserService");
+    assert!(!out.contains("_users = new()"), "fields stay out of the map:\n{out}");
+    assert!(!ccp(&["map", "--pub", "cs"]).contains("Score"));
+
+    let out = ccp(&["outline", "cs/src/Services/UserService.cs"]);
+    has(&out, "    // Keeps users in memory.");
+    has(&out, "    12 private readonly Dictionary<string, User> _users = new()");
+    has(&out, "    24-27 public User? Find(string name)");
+
+    let out = ccp(&["show", "UserService.Find", "Stats"]);
+    assert!(out.contains("== cs/src/Services/UserService.cs:23-27 UserService::Find (method)\n        /// <summary>Looks a user up by name.</summary>"), "{out}");
+    assert!(out.contains("UserService::Stats (class)"), "{out}");
+    let out = ccp(&["show", "cs/src/Services/UserService.cs:10"]);
+    assert!(out.contains("[Serializable]") && out.contains("UserService (class)"), "{out}");
+
+    let out = ccp(&["refs", "User", "--in", "cs"]);
+    has(&out, "  6 def: public record User(string Name, int Age = 0);");
+    has(&out, "  11: svc.Save(new User(\"ada\", 36));");
+}
+
+#[test]
+fn csharp_deps_through_namespaces() {
+    let out = ccp(&["deps", "--root", "cs"]);
+    has(&out, "  src/Program.cs -> src/Models/User.cs, src/Services/UserService.cs");
+    has(&out, "  src/Services/UserService.cs -> src/Models/User.cs");
+}
+
+#[test]
+fn csharp_edits_and_impact() {
+    let dir = scratch("cs");
+    let models = "namespace App;\n\npublic record Point(int X, int Y);\n\npublic enum Color\n{\n    Red,\n    Green\n}\n";
+    let main = "namespace App;\n\nclass Main\n{\n    static int Sum(int a, int b) => a + b;\n\n    void Run()\n    {\n        var p = new Point(1, 2);\n        Sum(p.X, p.Y);\n    }\n}\n";
+    std::fs::write(dir.join("Models.cs"), models).unwrap();
+    std::fs::write(dir.join("Main.cs"), main).unwrap();
+
+    let script = "@ Color end\nBlue\n@ Main.Run end\nvar c = Color.Blue;\n@ Point sub \"int Y\" \"int Y, int Z\"\n@ Main.Sum sub \"int b\" \"int b, int c\"\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("may need updating: 1 construction of Point (fields +Z)") && out.contains("Main.cs:9"), "{out}");
+    assert!(out.contains("call of Main::Sum ((a, b) -> (a, b, c))") && out.contains("Main.cs:10"), "{out}");
+    let models = std::fs::read_to_string(dir.join("Models.cs")).unwrap();
+    assert!(models.contains("    Green,\n    Blue\n}"), "{models}");
+    assert!(std::fs::read_to_string(dir.join("Main.cs")).unwrap().contains("        Sum(p.X, p.Y);\n        var c = Color.Blue;\n    }"));
+
+    let (ok, _, err) = run_in(&dir, &["replace", "Main.Sum"], "    static int Sum(int a {", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+}

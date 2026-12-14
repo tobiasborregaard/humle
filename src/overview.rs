@@ -18,7 +18,7 @@ use crate::walk::source_files;
 const SKIP_DIRS: &[&str] = &[
     ".git", "node_modules", "target", "dist", "build", "__pycache__", ".venv", "venv",
     ".vite", ".next", ".nuxt", ".cache", ".turbo", ".parcel-cache", ".mypy_cache",
-    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit",
+    ".pytest_cache", ".ruff_cache", ".tox", ".gradle", ".idea", "coverage", ".svelte-kit", "obj",
 ];
 
 /// Version pins whose whole content is harmless and useful.
@@ -60,6 +60,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             Some(Lang::Tsx) if f.extension().is_some_and(|e| e == "tsx") => "TSX",
             Some(Lang::Tsx) => "JavaScript",
             Some(Lang::Python) => "Python",
+            Some(Lang::CSharp) => "C#",
             None => continue,
         };
         let l = langs.entry(lang).or_default();
@@ -94,7 +95,7 @@ pub fn overview(root: &Path, is_generated: impl Fn(&str) -> bool) -> anyhow::Res
             && rel.components().next().is_some_and(|c| c.as_os_str().to_string_lossy().starts_with('.'));
         if LOCKFILES.contains(&name) {
             lockfiles.push(rel.display().to_string());
-        } else if MANIFESTS.contains(&name) {
+        } else if MANIFESTS.contains(&name) || name.ends_with(".csproj") {
             manifests.push(path.to_path_buf());
         } else if in_dot_dir {
             // Big dot dirs (skills, caches) are summarised by their first two levels.
@@ -461,6 +462,23 @@ fn manifest(root: &Path, path: &Path, out: &mut String) {
                 .filter(|l| !l.is_empty() && !l.starts_with('#') && !l.starts_with('-') && *l != ")" && !l.starts_with("require ("))
                 .collect();
             let _ = writeln!(out, "  {rel}: {}", truncate(deps.join(", "), 600));
+        }
+        _ if name.ends_with(".csproj") => {
+            // `<TargetFramework>net8.0</TargetFramework>`, `<PackageReference Include="X" Version="1" />`
+            let tag = |t: &str| text.split(&format!("<{t}>")).nth(1).and_then(|r| r.split('<').next()).unwrap_or("").to_string();
+            let attr = |line: &str, a: &str| line.split(&format!("{a}=\"")).nth(1).and_then(|r| r.split('"').next()).map(str::to_string);
+            let fw = [tag("TargetFramework"), tag("TargetFrameworks")].join(" ");
+            let _ = writeln!(out, "  {rel}: {} {}", fw.trim(), tag("OutputType"));
+            for (el, label) in [("<PackageReference", "packages"), ("<ProjectReference", "projects")] {
+                let list: Vec<String> = text
+                    .lines()
+                    .filter(|l| l.contains(el))
+                    .filter_map(|l| Some(attr(l, "Include")? + &attr(l, "Version").map(|v| format!("@{v}")).unwrap_or_default()))
+                    .collect();
+                if !list.is_empty() {
+                    let _ = writeln!(out, "    {label} ({}): {}", list.len(), truncate(list.join(", "), 900));
+                }
+            }
         }
         _ => {}
     }
