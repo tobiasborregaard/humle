@@ -90,3 +90,18 @@ setup, and they go in this order:
 - **PHP:** `use` resolved through PSR-4 in composer.json; check with `php -l` or phpstan.
 - **Ruby:** `require` / `require_relative`; check with `ruby -wc` or rubocop.
 - **Zig:** `@import`; check with `zig ast-check` or `zig build`.
+
+## Result (morning of 2026-12-15)
+
+- **Name:** humle (alias `hml`; `ccp` stays as a deprecated alias for one release).
+- **Languages:** Rust, TS/JS, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig.
+  56 CLI tests and 42 unit tests pass, and clippy is clean.
+- **Release:** humle 0.5.0 is on dl.brbb.dk for linux x86_64/aarch64 and darwin
+  x86_64/aarch64 (0.4.0 is there too). A fresh install was tested in Debian.
+  The darwin and aarch64 binaries have not been run on real hardware.
+- **Site:** live on goon, built from `website/`. It is reachable from outside once the
+  DNS record and certificate in section 6 exist.
+- **Not tested for real (no toolchain here):** the check parsers for Go, PHP, Zig,
+  Java, clang-tidy and RuboCop.
+- **Branches:** everything is merged into `night`. The lang-*, release and site branches
+  and the ../ccp-wt/ worktrees can be deleted. Master is untouched.
