@@ -10,6 +10,7 @@ mod lang;
 mod live;
 mod overview;
 mod php;
+mod ruby;
 mod script;
 mod symbols;
 mod target;
@@ -29,7 +30,7 @@ use symbols::{Symbol, collapse, truncate};
 use walk::{display, source_files};
 
 /// Token-efficient code understanding for Claude Code.
-/// Languages: Rust, TypeScript/JavaScript, Python, C#, PHP. Honours .gitignore.
+/// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby. Honours .gitignore.
 #[derive(Parser)]
 #[command(name = "humle", version)]
 struct Cli {
@@ -188,9 +189,9 @@ enum Cmd {
     Check {
         /// Only findings under these files or directories.
         paths: Vec<PathBuf>,
-        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, go, php, phpstan, ...); repeatable.
+        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, go, php, phpstan, ruby, rubocop, ...); repeatable.
         #[arg(long = "tool")]
-        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go", "php", "phpstan"])]
+        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go", "php", "phpstan", "ruby", "rubocop"])]
         tools: Vec<String>,
         /// Only findings in files changed since HEAD (plus untracked); errors elsewhere are still shown, since the change likely caused them.
         #[arg(long)]
@@ -784,6 +785,7 @@ const IDENT_KINDS: &[&str] = &[
     "primitive_type",
     "namespace_identifier",
     "name",
+    "constant",
 ];
 
 /// `named`: start the header with the name (when several are asked for).

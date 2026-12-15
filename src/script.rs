@@ -470,6 +470,10 @@ fn marker_error(lines: &[String], lo: usize, hi: usize, m: &str, what: &str, hit
 fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) -> anyhow::Result<Vec<Splice>> {
     let src = &file.source;
     let def = def_node(file.root(), s).context("cannot find the definition in the syntax tree")?;
+    if file.lang == Lang::Ruby {
+        let (at, ind) = crate::ruby::body_edge(file, def, end, unit)?;
+        return Ok(vec![(at, at, reindent(body, &ind))]);
+    }
     let b = find_body(def, 3).context("has no body; use after/before \"marker\" instead")?;
     let def_indent = indent_of(&src[line_start(src, def.start_byte())..]).to_string();
     let mut cur = b.walk();

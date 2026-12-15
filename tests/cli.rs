@@ -1033,3 +1033,78 @@ fn php_edits_and_impact() {
     assert!(ok, "{err}");
     assert!(std::fs::read_to_string(dir.join("Lib.php")).unwrap().ends_with("}\n\nfunction twice(int $a): int\n{\n    return total($a, $a);\n}\n"));
 }
+
+#[test]
+fn ruby_map_outline_show_and_refs() {
+    let out = humle(&["map", "ruby"]);
+    has(&out, "    7 class Cart");
+    has(&out, "      13 class << self");
+    has(&out, "        15 def anonymous");
+    has(&out, "      27 def add(name, price = 0, *tags, qty: 1)");
+    has(&out, "      38 def self.merge(a, b)");
+    has(&out, "    5 Item = Struct.new(:name, :price)");
+    assert!(out.contains("def audit") && !humle(&["map", "--pub", "ruby"]).contains("def audit"), "{out}");
+
+    let out = humle(&["outline", "ruby/lib/shop/cart.rb"]);
+    has(&out, "      8 attr_reader :customer, :items");
+    has(&out, "      9 attr_accessor :coupon");
+    has(&out, "      11 MAX_ITEMS = 50");
+    has(&out, "        // Adds an item; returns self.");
+    let out = humle(&["outline", "ruby/lib/shop.rb"]);
+    has(&out, "    9 API_TOKEN = …");
+
+    let out = humle(&["show", "Cart#add", "Shop.open", "Cart::anonymous", "--in", "ruby"]);
+    assert!(out.contains("== ruby/lib/shop/cart.rb:26-30 Shop::Cart::add (method)\n    # Adds an item; returns self."), "{out}");
+    assert!(out.contains("Shop::open (method)\n  # Builds a cart for a customer.\n  def self.open(customer)"), "{out}");
+    assert!(out.contains("Shop::Cart::self::anonymous (method)"), "{out}");
+    let out = humle(&["show", "Item", "--in", "ruby"]);
+    assert!(out.contains("Shop::Item (struct)") && out.contains("def to_s"), "{out}");
+
+    let out = humle(&["refs", "Cart", "--in", "ruby"]);
+    has(&out, "  7 def: class Cart");
+    has(&out, "  5: Shop::Cart.merge(cart, Shop::Cart.anonymous)");
+}
+
+#[test]
+fn ruby_deps_and_overview() {
+    let out = humle(&["deps", "--root", "ruby"]);
+    has(&out, "  Rakefile -> lib/shop.rb");
+    has(&out, "  lib/shop.rb -> lib/shop/cart.rb, lib/shop/item.rb");
+    has(&out, "  lib/shop/cart.rb -> lib/shop/item.rb");
+    has(&out, "  test/cart_test.rb -> lib/shop.rb");
+    let out = humle(&["overview", "ruby"]);
+    has(&out, "  Gemfile: 3 gems, gemspec");
+    has(&out, "    [development, test] minitest ~> 5.0, rubocop");
+    has(&out, "  shop.gemspec: shop 0.1.0 ruby >= 3.1");
+    has(&out, "    deps (1): bigdecimal ~> 3.1");
+}
+
+#[test]
+fn ruby_edits_impact_and_check() {
+    let dir = scratch("ruby");
+    let lib = "class Box\n  def initialize(w, h = 1)\n    @w = w\n  end\n\n  def area\n    @w\n  rescue StandardError\n    0\n  end\n\n  def self.make(n, scale: 1)\n    new(n)\n  end\nend\n";
+    std::fs::write(dir.join("box.rb"), lib).unwrap();
+    std::fs::write(dir.join("main.rb"), "require_relative \"box\"\n\nb = Box.new(2)\nBox.make(3, scale: 2)\nb.area\n").unwrap();
+    std::fs::write(dir.join("Gemfile"), "source \"https://rubygems.org\"\n").unwrap();
+
+    let script = "@ Box end\ndef volume\n  0\nend\n@ Box.area end\nlog\n@ Box#initialize sub \"h = 1\" \"h\"\n@ Box.make sub \"scale: 1\" \"zoom: 1\"\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("1 call of Box::initialize ((w, h) -> (w, h))") && out.contains("main.rb:3"), "{out}");
+    assert!(out.contains("call of Box::make ((n, scale) -> (n, zoom))") && out.contains("main.rb:4"), "{out}");
+    let text = std::fs::read_to_string(dir.join("box.rb")).unwrap();
+    assert!(text.contains("    @w\n    log\n  rescue"), "{text}");
+    assert!(text.contains("    new(n)\n  end\n  def volume\n    0\n  end\nend\n"), "{text}");
+
+    let (ok, _, err) = run_in(&dir, &["replace", "Box.area"], "  def area(\n", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+
+    if Command::new("ruby").arg("-v").output().is_ok_and(|o| o.status.success()) {
+        std::fs::write(dir.join("warn.rb"), "def f\n  x = 1\nend\n").unwrap();
+        let (_, out, err) = run_in(&dir, &["check", "--tool", "ruby", "--warnings"], "", &[]);
+        assert!(out.contains("ruby -wc: 2 warnings") && out.contains("warn.rb:2:1 warning assigned but unused variable - x"), "{out}{err}");
+        std::fs::write(dir.join("bad.rb"), "class A\n  def g(\nend\n").unwrap();
+        let (_, out, err) = run_in(&dir, &["check", "--tool", "ruby"], "", &[]);
+        assert!(out.contains("error") && out.contains("bad.rb:") && out.contains("SyntaxError"), "{out}{err}");
+    }
+}

@@ -41,6 +41,7 @@ pub fn extract(file: &Parsed) -> Vec<Symbol> {
         Lang::Java => java_members(file, root, false, &mut out),
         Lang::Go => crate::golang::items(file, root, &mut out),
         Lang::Php => crate::php::items(file, root, &mut out),
+        Lang::Ruby => crate::ruby::items(file, root, &mut out),
     }
     out
 }

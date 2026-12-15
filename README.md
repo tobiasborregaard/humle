@@ -11,7 +11,7 @@ line-numbered text instead of whole files. It also edits code by symbol
 name, runs your type checkers and linters as one-line findings, and manages
 `.env` files without a single secret value ever entering the conversation.
 
-Languages: **Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP.** Honours `.gitignore`.
+Languages: **Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby.** Honours `.gitignore`.
 
 ```
 $ humle show engine.rs:Engine::sync_workspace
@@ -147,7 +147,7 @@ may need updating: 1 struct literal of Status (fields +path)
   `--dry-run` shows a compact diff.
 - **Impact hints:** when a struct's fields or a function's parameters
   change, the output lists the struct literals and call sites that no
-  longer fit (Rust, Python, TS/JS, C/C++, C#, Go, PHP), so the follow-up fix needs no extra
+  longer fit (Rust, Python, TS/JS, C/C++, C#, Go, PHP, Ruby), so the follow-up fix needs no extra
   lookup.
 
 Whole definitions can be swapped or added directly; these give the same
@@ -178,7 +178,8 @@ and `pyright` from the virtualenv, for Java `./gradlew compileJava`,
 `.sln`/`.csproj`, `go vet ./...` next to a `go.mod`, and for C/C++ projects (CMake, Make, meson or
 `compile_commands.json`) `clang-tidy` with the compile database, else
 `clang`/`gcc -fsyntax-only` on the changed sources, and for PHP `php -l` on
-the changed files plus `vendor/bin/phpstan` when installed. Each finding is one line plus the offending source line, errors first:
+the changed files plus `vendor/bin/phpstan` when installed, and for Ruby `ruby -wc`
+on the changed files plus RuboCop (`--format emacs`) when installed. Each finding is one line plus the offending source line, errors first:
 
 ```
 cargo clippy: 1 error (1 in unchanged files, shown: the change likely caused it)  [changed files only: 1]
@@ -269,7 +270,7 @@ every directory covered.
 ## How it works
 
 - **Parsing:** tree-sitter grammars for Rust, TypeScript/TSX/JavaScript,
-  Python, C, C++, Java, C#, Go and PHP. Files are walked with `ignore` (gitignore-aware) and parsed in
+  Python, C, C++, Java, C#, Go, PHP and Ruby. Files are walked with `ignore` (gitignore-aware) and parsed in
   parallel with `rayon`.
 - **Symbols:** one extractor turns every syntax tree into nested
   definitions with byte and line ranges, doc comments, attributes and
@@ -283,7 +284,8 @@ every directory covered.
   index of which files declare types in each namespace; PHP `use` (also `function`/`const` and
   groups) through composer.json PSR-4 maps and a declaration index, plus
   `require`/`include` of literal paths; C/C++ `#include "..."`; Go imports through `go.mod`'s
-  module path to every file of the imported package directory.
+  module path to every file of the imported package directory; Ruby `require_relative`, and
+  `require` / `autoload` against the `lib/` directories above the file and the project root.
 - **Edits:** the new file is re-parsed before it is written. An edit that
   adds syntax errors is refused unless you pass `--force`.
 
