@@ -14,14 +14,14 @@ humle supports eight languages with the same commands. For each, it has a tree-s
 | **C++** | `.cc .cpp .cxx .hpp .hh .hxx` | `#include "…"` | `clang-tidy`, `clang` or `gcc` |
 | **Java** | `.java` | `import` | Gradle, Maven or `javac` |
 | **C#** | `.cs` | `using` | `dotnet build` |
+| **Go** | `.go` | `import`, through the module path in `go.mod` | `go vet ./...` |
+| **PHP** | `.php` | `use`, through PSR-4 in `composer.json`; literal `require`/`include` | `php -l`, plus phpstan if installed |
+| **Ruby** | `.rb` `.rake` `.gemspec`, `Gemfile`, `Rakefile` | `require_relative`, `require` against `lib/` | `ruby -wc`, plus rubocop if installed |
+| **Zig** | `.zig` `.zon` | `@import("file.zig")` | `zig ast-check` (or `zig build`) |
 
 ## The impact report
 
-When an edit changes a struct's or class's fields, or a function's parameters, humle lists the literals and call sites that no longer fit, with their source line. This works where the language has a clear shape for it (Rust, Python and TypeScript/JavaScript first), so the follow-up fix needs no extra lookup.
-
-## Coming
-
-**Go**, **PHP**, **Ruby** and **Zig** are next, with the same recipe: grammar, symbols, refs, deps, impact and check (`go vet`, `php -l`, `ruby -wc`, `zig ast-check`).
+When an edit changes a struct's or class's fields, or a function's parameters, humle lists the literals and call sites that no longer fit, with their source line. This works where the language has a clear shape for it (every supported language reports arity changes; overloaded methods are skipped), so the follow-up fix needs no extra lookup.
 
 ## Anything else
 

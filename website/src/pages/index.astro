@@ -80,8 +80,11 @@ const languages = [
 	['C++', ''],
 	['Java', ''],
 	['C#', ''],
+	['Go', ''],
+	['PHP', ''],
+	['Ruby', ''],
+	['Zig', ''],
 ];
-const coming = ['Go', 'PHP', 'Ruby', 'Zig'];
 
 const platforms = [
 	['Linux', 'x86-64 and ARM64 (aarch64), static binaries'],
@@ -312,7 +315,7 @@ syntax ok</span>
 					<ul class="mt-6 flex flex-wrap gap-2" aria-label="Supported languages">
 						{languages.map(([l, extra]) => <li class="chip gap-1.5 px-3 py-1 text-sm"><b class="text-ink dark:text-moon">{l}</b>{extra && <span class="text-mute dark:text-moon-mute">{extra}</span>}</li>)}
 					</ul>
-					<p class="mt-5 text-sm text-ink-2 dark:text-moon-2"><b>Coming:</b> {coming.join(', ')}. Anything else falls back to grep and line ranges.</p>
+					<p class="mt-5 text-sm text-ink-2 dark:text-moon-2">Anything else falls back to grep and line ranges.</p>
 					<a class="btn btn-ghost mt-6" href="/docs/guides/languages/">What each language supports</a>
 				</div>
 				<div id="platforms" class="min-w-0">
