@@ -98,7 +98,7 @@ impl EnvFile {
         if !text.is_empty() {
             text.push('\n');
         }
-        let tmp = self.path.with_extension("ccp-tmp");
+        let tmp = self.path.with_extension("humle-tmp");
         std::fs::write(&tmp, text).with_context(|| format!("cannot write {}", tmp.display()))?;
         #[cfg(unix)]
         {
@@ -273,7 +273,7 @@ pub fn env_files_in(dir: &Path) -> Vec<PathBuf> {
 
 pub fn is_env_name(name: &str) -> bool {
     (name == ".env" || name.starts_with(".env.") || name.ends_with(".env") || name == ".envrc")
-        && !name.ends_with(".ccp-tmp")
+        && !name.ends_with(".humle-tmp")
 }
 
 fn default_files(files: Vec<PathBuf>) -> anyhow::Result<Vec<PathBuf>> {

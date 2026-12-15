@@ -1,0 +1,33 @@
+---
+title: Live view
+description: A live graph of the project at localhost:6001, with the files each agent reads and edits, the code just inserted and the tokens saved.
+---
+import Shot from '../../../../components/Shot.astro';
+
+Every humle call, and every `Read`, `Edit` and `Write` once the [hooks](/docs/guides/claude-code/) are in, feeds a live graph of the project at **http://localhost:6001**.
+
+<Shot name="live-view" alt="The live view: a graph of a Rust project's files with seven agents, tokens saved and a feed of recent calls" caption="Seven agents working on one repo at the same time." />
+
+## What it shows
+
+- **The graph:** the project's files, linked by their imports. Files light up as they are **read**, **edited**, **changed** or **added**, and **repo** events such as commits appear as they happen.
+- **Agents:** each [named agent](/docs/guides/agents/) with its task and the file it is on. Worktrees of a repo share its graph, their agents labelled `name ⎇ worktree`.
+- **The feed:** every call, newest first, with the files it touched and the tokens it saved.
+- **Tokens saved:** the running total for the session, compared with reading the files each call answered for.
+- **The code, as it lands:** when code is inserted, by `humle edit`, `replace` and `insert` or by Claude's own `Edit` and `Write`, a short popup with the new lines and their line numbers hangs below the file for a few seconds. Secret-looking values are hidden, and `.env` files never pop up. The **code** checkbox turns it off.
+
+## Which project
+
+The view stays on one repo. Pick it in the project menu, or open `/?project=<repo path>`. On **auto**, it moves to another repo only after the shown one has been quiet for 45 seconds, and a button offers any other repo that is active meanwhile. Each repo keeps its layout, so switching back does not reshuffle it.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `humle ui --ensure` | Start the view in the background, unless it already runs. The session-start hook does this for you. |
+| `humle ui --port 6002` | Another port (or `HUMLE_UI_PORT`). Browsers refuse port 6000. |
+| `humle watch` | Also capture file changes made between calls, by anyone. |
+| `humle clear` | Empty this project's history (`--all`: every project). |
+| `HUMLE_LIVE=0` | Turn the feed off. |
+
+The view is served by the humle binary itself: WebGPU with a Canvas 2D fallback, no framework, nothing to install. It listens on localhost only, and its history is kept in `~/.cache/humle/`.

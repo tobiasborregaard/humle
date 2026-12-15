@@ -1,18 +1,20 @@
-# ccp
+# humle
 
 **Code understanding for Claude Code, in a fraction of the tokens.**
 
-`ccp` is a small Rust CLI that parses your code with tree-sitter and answers
+Formerly ccp. Hosted at [humle.brbb.dk](https://humle.brbb.dk); `hml` is a short alias.
+
+`humle` is a small Rust CLI that parses your code with tree-sitter and answers
 the questions an AI coding agent keeps asking, *what is in this repo, where
 is this defined, who uses it, did my change break anything*, in compact,
 line-numbered text instead of whole files. It also edits code by symbol
 name, runs your type checkers and linters as one-line findings, and manages
 `.env` files without a single secret value ever entering the conversation.
 
-Languages: **Rust, TypeScript/JavaScript, Python.** Honours `.gitignore`.
+Languages: **Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig.** Honours `.gitignore`.
 
 ```
-$ ccp show engine.rs:Engine::sync_workspace
+$ humle show engine.rs:Engine::sync_workspace
 == src/engine.rs:3064-3107 Engine::sync_workspace (method)
     /// Pull the workspace repo now (single-repo mode only). Pipelines are re-read from disk on
     /// every request, so new commits take effect immediately; cached analysis is dropped.
@@ -27,12 +29,12 @@ An agent that reads whole files to find one function pays for every line of
 them, and pays again when it re-reads after an edit. On a real 2.4 MB
 Rust/JS project ([measured](#numbers)):
 
-| To learn… | Reading files | With ccp |
+| To learn… | Reading files | With humle |
 |---|---|---|
-| what the whole project contains | 2.4 MB | **17 KB** `ccp map` |
-| what is in a 217 KB file | 217 KB | **22 KB** `ccp outline` |
-| one method | 217 KB | **2 KB** `ccp show Type::method` |
-| every use of a type, across 10 files | grep + reads | **3 KB** `ccp refs Type` |
+| what the whole project contains | 2.4 MB | **17 KB** `humle map` |
+| what is in a 217 KB file | 217 KB | **22 KB** `humle outline` |
+| one method | 217 KB | **2 KB** `humle show Type::method` |
+| every use of a type, across 10 files | grep + reads | **3 KB** `humle refs Type` |
 | whether the workspace builds and lints clean | pages of `cargo clippy` | **one line**: `cargo clippy: ok` |
 
 Less context also means fewer turns: an exact symbol and its line range
@@ -41,13 +43,24 @@ answer the question directly, so the agent doesn't have to look around.
 ## Quick start
 
 ```bash
-git clone git@github.com:tobiasborregaard/ccp.git
-cd ccp
-./install.sh        # binary -> ~/.cargo/bin/ccp, skill -> ~/.claude/skills/ccp, hooks
+curl -fsSL https://humle.brbb.dk/install.sh | sh
 ```
 
+installs the latest release (Linux, macOS, Windows via WSL) with its skill
+and hooks. Or build from source:
+
+```bash
+git clone git@github.com:tobiasborregaard/humle.git
+cd humle
+./install.sh        # binary -> ~/.cargo/bin/humle (+ hml), skill -> ~/.claude/skills/humle, hooks
+```
+
+Coming from ccp: either install migrates it (skill, hooks, `~/.cache/ccp`);
+`ccp` keeps working as a deprecated alias for one release, and
+`CCP_AGENT` is still read as a fallback for `HUMLE_AGENT`.
+
 Needs a Rust toolchain (edition 2024, Rust 1.85+) and git. Start a new
-Claude Code session: the skill tells Claude when to reach for `ccp`, and the
+Claude Code session: the skill tells Claude when to reach for `humle`, and the
 hooks keep it honest (see [Claude Code integration](#claude-code-integration)).
 
 ```bash
@@ -57,7 +70,7 @@ hooks keep it honest (see [Claude Code integration](#claude-code-integration)).
 ./install.sh --uninstall
 ```
 
-Tab completion, symbols included: `source <(COMPLETE=zsh ccp)` in `~/.zshrc`
+Tab completion, symbols included: `source <(COMPLETE=zsh humle)` in `~/.zshrc`
 (bash: `COMPLETE=bash`).
 
 ## A tour
@@ -65,35 +78,35 @@ Tab completion, symbols included: `source <(COMPLETE=zsh ccp)` in `~/.zshrc`
 ### Understand
 
 ```bash
-ccp overview                 # git state, languages, layout, manifests, scripts, every config file (key names only)
-ccp map [PATH]               # every file with its definitions as one-line signatures
-ccp outline FILE...          # symbols with line ranges, fields and first doc line
-ccp show NAME...             # the source of definitions, docs and attributes included
-ccp refs NAME...             # where identifiers are used, from the syntax tree
-ccp deps [FILE]              # imports and importers, or the whole graph with its hub files
+humle overview                 # git state, languages, layout, manifests, scripts, every config file (key names only)
+humle map [PATH]               # every file with its definitions as one-line signatures
+humle outline FILE...          # symbols with line ranges, fields and first doc line
+humle show NAME...             # the source of definitions, docs and attributes included
+humle refs NAME...             # where identifiers are used, from the syntax tree
+humle deps [FILE]              # imports and importers, or the whole graph with its hub files
 ```
 
-`ccp show` accepts whatever is quickest to type:
+`humle show` accepts whatever is quickest to type:
 
 | Form | Example |
 |---|---|
-| name | `ccp show parse_config` |
-| method | `ccp show Engine::run`, `ccp show Store.save` |
-| in one file | `ccp show src/engine.rs:Engine::run` |
-| file by its tail, if unique | `ccp show engine.rs:Engine::run` |
-| innermost symbol at a line | `ccp show src/engine.rs:120` |
-| a line range | `ccp show src/engine.rs:120-160` |
-| a file or directory | `ccp show src/tui` (its outline) |
+| name | `humle show parse_config` |
+| method | `humle show Engine::run`, `humle show Store.save` |
+| in one file | `humle show src/engine.rs:Engine::run` |
+| file by its tail, if unique | `humle show engine.rs:Engine::run` |
+| innermost symbol at a line | `humle show src/engine.rs:120` |
+| a line range | `humle show src/engine.rs:120-160` |
+| a file or directory | `humle show src/tui` (its outline) |
 
 Ambiguous names list their candidates with `file:line`, which is often the
 fastest map of every layer a feature passes through.
 
-`ccp map` always fits in `--limit` lines (400): it degrades from full
+`humle map` always fits in `--limit` lines (400): it degrades from full
 signatures to top-level names to `Type{methods}` to one line per directory.
 Generated code (a `do not edit` header, OpenAPI clients) shows as a
 names-only API surface. Secret-looking constants (`API_KEY = "…"`) are masked.
 
-`ccp refs` skips comments and strings, so its hits are real uses, and marks
+`humle refs` skips comments and strings, so its hits are real uses, and marks
 definitions with `def`. Both take several targets per call. Output is capped
 with a `… N more (use …)` footer (outline 400 lines, refs 80 hits), but a
 definition you asked for by name is always printed whole.
@@ -101,12 +114,12 @@ definition you asked for by name is always printed whole.
 ### Change
 
 For an agent, output tokens are the expensive ones, and a classic edit
-repeats old code just to find its place. `ccp edit` sends only the new
+repeats old code just to find its place. `humle edit` sends only the new
 lines: each edit is anchored by a symbol and a short marker, and a whole
 step's edits, across files, go in one call.
 
 ```bash
-ccp edit <<'EOF'
+humle edit <<'EOF'
 @ model.rs:Status end
 pub path: String,
 @ engine.rs:Engine::sync after "let cfg ="
@@ -126,7 +139,7 @@ may need updating: 1 struct literal of Status (fields +path)
 - **Ops:** `end`/`start` (a new field, method or statement), `after`,
   `before` and `replace "marker"`, `delete "marker"`, `sub "old" "new"`.
   A marker is a short piece of one line that must be unique inside the
-  symbol; otherwise ccp lists the candidates.
+  symbol; otherwise humle lists the candidates.
 - **Indentation:** bodies are written at column 0 and re-indented to fit
   where they land.
 - **All or nothing:** every edit is resolved and applied in memory, each
@@ -134,16 +147,16 @@ may need updating: 1 struct literal of Status (fields +path)
   `--dry-run` shows a compact diff.
 - **Impact hints:** when a struct's fields or a function's parameters
   change, the output lists the struct literals and call sites that no
-  longer fit (Rust, Python, TS/JS), so the follow-up fix needs no extra
+  longer fit (Rust, Python, TS/JS, C/C++, C#, Go, PHP, Ruby, Zig), so the follow-up fix needs no extra
   lookup.
 
 Whole definitions can be swapped or added directly; these give the same
 hints:
 
 ```bash
-ccp replace Engine::run < new_run.rs          # swap a definition (docs and attributes included)
-ccp replace src/lib.rs:10-14 < lines.rs       # or any line range
-ccp insert --after Engine::run < method.rs    # add next to a symbol
+humle replace Engine::run < new_run.rs          # swap a definition (docs and attributes included)
+humle replace src/lib.rs:10-14 < lines.rs       # or any line range
+humle insert --after Engine::run < method.rs    # add next to a symbol
 ```
 
 Edits that would add syntax errors are refused and nothing is written
@@ -152,16 +165,22 @@ Edits that would add syntax errors are refused and nothing is written
 ### Check
 
 ```bash
-ccp check                    # every checker the project has, in parallel
-ccp check --changed          # warnings only for files you changed; errors from anywhere
-ccp check --tool tsc         # one tool
-ccp check src/pages          # findings under a path
+humle check                    # every checker the project has, in parallel
+humle check --changed          # warnings only for files you changed; errors from anywhere
+humle check --tool tsc         # one tool
+humle check src/pages          # findings under a path
 ```
 
 Runs whatever the project has: `tsc` and `eslint` from `node_modules/.bin`,
-`cargo clippy --workspace --all-targets` (or `cargo check`), and `ruff` and
-`mypy` from the virtualenv. Each finding is one line plus the offending
-source line, errors first:
+`cargo clippy --workspace --all-targets` (or `cargo check`), `ruff`, `mypy`
+and `pyright` from the virtualenv, for Java `./gradlew compileJava`,
+`mvn compile`, or else `javac` on the changed files, `dotnet build` next to a
+`.sln`/`.csproj`, `go vet ./...` next to a `go.mod`, and for C/C++ projects (CMake, Make, meson or
+`compile_commands.json`) `clang-tidy` with the compile database, else
+`clang`/`gcc -fsyntax-only` on the changed sources, and for PHP `php -l` on
+the changed files plus `vendor/bin/phpstan` when installed, and for Ruby `ruby -wc`
+on the changed files plus RuboCop (`--format emacs`) when installed, and for Zig `zig build`
+next to a `build.zig`, else `zig ast-check` on the changed files. Each finding is one line plus the offending source line, errors first:
 
 ```
 cargo clippy: 1 error (1 in unchanged files, shown: the change likely caused it)  [changed files only: 1]
@@ -175,16 +194,16 @@ need to see.
 
 ### Secrets
 
-The agent never needs to see a secret, so ccp never prints one:
+The agent never needs to see a secret, so humle never prints one:
 
 ```bash
-ccp env                                      # key names per .env* file, empty ones marked
-ccp env check                                # key x file matrix: set:A / empty / missing (same letter = same value)
-ccp env set API_TOKEN --gen sha256           # also hex:N, sha512, base64:N, base64url:N, alnum:N, uuid
-ccp env set DB_URL --from .env.prod:DB_URL --file .env.staging
-ccp env set STRIPE_KEY --stdin --file .env   # for you to run: the value goes straight to the file
-ccp env rename OLD NEW
-ccp env unset KEY
+humle env                                      # key names per .env* file, empty ones marked
+humle env check                                # key x file matrix: set:A / empty / missing (same letter = same value)
+humle env set API_TOKEN --gen sha256           # also hex:N, sha512, base64:N, base64url:N, alnum:N, uuid
+humle env set DB_URL --from .env.prod:DB_URL --file .env.staging
+humle env set STRIPE_KEY --stdin --file .env   # for you to run: the value goes straight to the file
+humle env rename OLD NEW
+humle env unset KEY
 ```
 
 File permissions are kept, and new files are created `0600`. With the hooks
@@ -192,13 +211,13 @@ installed, `Read` and `Grep` refuse `.env` files outright.
 
 ## Claude Code integration
 
-`install.sh` installs a skill (`~/.claude/skills/ccp/SKILL.md`) and hooks in
+`install.sh` installs a skill (`~/.claude/skills/humle/SKILL.md`) and hooks in
 `~/.claude/settings.json` (a backup is kept):
 
-- **Session start:** launches the live view and reminds Claude to use ccp.
+- **Session start:** launches the live view and reminds Claude to use humle.
 - **Before `Read`/`Grep`:** refuses `.env` files. A whole-file `Read` of a
   source file over 300 lines is sent back once with a pointer to
-  `ccp outline` / `ccp show`; a second attempt, or a read with
+  `humle outline` / `humle show`; a second attempt, or a read with
   offset/limit, goes through.
 - **After `Read`/`Edit`/`Write`:** records the file in the live view.
 
@@ -208,24 +227,29 @@ When work is split across subagents, each names itself so you can see who
 is working where:
 
 ```bash
-ccp agent lead --task "fix the login flow"
-CCP_AGENT=tester ccp agent tester --task "regression tests"   # subagents prefix every call
-CCP_AGENT=tester ccp agent --done                              # and sign off at the end
+humle agent lead --task "fix the login flow"
+HUMLE_AGENT=tester humle agent tester --task "regression tests"   # subagents prefix every call
+HUMLE_AGENT=tester humle agent --done                              # and sign off at the end
 ```
 
 ### Live view
 
-Every ccp call, plus every `Read`/`Edit`/`Write` once the hooks are in, feeds
+Every humle call, plus every `Read`/`Edit`/`Write` once the hooks are in, feeds
 a live graph of the project at **http://localhost:6001**. It shows files
 read, edited, changed and added, who touched them, tokens saved, and repo
-events such as commits. When code is inserted, by `ccp edit`,
+events such as commits. When code is inserted, by `humle edit`,
 `replace`/`insert` or Claude's own `Edit`/`Write`, a short popup with the new
 lines and their line numbers hangs below the file for a few seconds
 (secret-looking values hidden, never for `.env` files; the `code` checkbox
-turns it off). It is served by the binary itself (WebGPU with a
-Canvas 2D fallback, no framework). `ccp ui --ensure` starts it,
-`ccp watch` also captures changes made between calls, `ccp clear` resets
-the history, and `CCP_LIVE=0` turns it off.
+turns it off). Git worktrees of a repo share its graph, their agents
+labelled `name ⎇ worktree`. The view stays on one repo: pick it in the
+project menu (or open `/?project=<repo path>`), or leave it on auto, which
+moves to another repo only after the shown one has been quiet for 45 s; a
+button offers any other repo that is active meanwhile. Each repo keeps its
+layout, so switching back does not reshuffle it. It is served by the binary itself (WebGPU with a
+Canvas 2D fallback, no framework). `humle ui --ensure` starts it,
+`humle watch` also captures changes made between calls, `humle clear` resets
+the history, and `HUMLE_LIVE=0` turns it off.
 
 ## Numbers
 
@@ -233,12 +257,12 @@ Measured on a 2.4 MB, 68-file Rust + JavaScript project:
 
 | Command | Output | vs. source |
 |---|---|---|
-| `ccp map` | 17 KB | 0.7% of the repo |
-| `ccp map src/tui` | 14 KB | 2.9% of 493 KB |
-| `ccp outline src/engine.rs` | 22 KB | 10% of 217 KB |
-| `ccp show Engine::sync_workspace` | 2 KB | 0.9% of the file |
-| `ccp refs SourceStatus` (40 refs, 10 files) | 3 KB | — |
-| `ccp check` on a clean workspace | 17 bytes | — |
+| `humle map` | 17 KB | 0.7% of the repo |
+| `humle map src/tui` | 14 KB | 2.9% of 493 KB |
+| `humle outline src/engine.rs` | 22 KB | 10% of 217 KB |
+| `humle show Engine::sync_workspace` | 2 KB | 0.9% of the file |
+| `humle refs SourceStatus` (40 refs, 10 files) | 3 KB | — |
+| `humle check` on a clean workspace | 17 bytes | — |
 
 Earlier measurements: a 2 MB Rust repo maps to 18 KB, and a 2.1 MB React
 frontend (600 files, 220 of them a generated API client) maps to 25 KB with
@@ -246,8 +270,8 @@ every directory covered.
 
 ## How it works
 
-- **Parsing:** tree-sitter grammars for Rust, TypeScript/TSX/JavaScript and
-  Python. Files are walked with `ignore` (gitignore-aware) and parsed in
+- **Parsing:** tree-sitter grammars for Rust, TypeScript/TSX/JavaScript,
+  Python, C, C++, Java, C#, Go, PHP, Ruby and Zig. Files are walked with `ignore` (gitignore-aware) and parsed in
   parallel with `rayon`.
 - **Symbols:** one extractor turns every syntax tree into nested
   definitions with byte and line ranges, doc comments, attributes and
@@ -256,7 +280,14 @@ every directory covered.
 - **References:** identifier nodes, never comments or strings. They match by
   name, not by resolved binding.
 - **Dependencies:** Rust `mod` / `use crate::|self::|super::|<workspace
-  crate>::`; TS relative, `@/`, `~/` and `src/` imports; Python imports.
+  crate>::`; TS relative, `@/`, `~/` and `src/` imports; Python imports (relative ones too); Java `import`s
+  (wildcards and same-package classes) via the `package` declaration; C# `using`s, through an
+  index of which files declare types in each namespace; PHP `use` (also `function`/`const` and
+  groups) through composer.json PSR-4 maps and a declaration index, plus
+  `require`/`include` of literal paths; C/C++ `#include "..."`; Go imports through `go.mod`'s
+  module path to every file of the imported package directory; Ruby `require_relative`, and
+  `require` / `autoload` against the `lib/` directories above the file and the project root; Zig `@import("x.zig")` and build.zig.zon package
+  names (pointing at the manifest).
 - **Edits:** the new file is re-parsed before it is written. An edit that
   adds syntax errors is refused unless you pass `--force`.
 
@@ -272,17 +303,17 @@ every directory covered.
 
 ```bash
 cargo test           # unit tests + CLI tests against fixtures in tests/fixtures
-ccp check            # ccp checks itself
+humle check            # humle checks itself
 ```
 
 Code map: `src/main.rs` (CLI), `symbols.rs` (extraction), `target.rs`
 (resolving `show`/`replace` targets), `edit.rs` (replace/insert),
-`script.rs` (`ccp edit`), `impact.rs` (may-need-updating hints),
+`script.rs` (`humle edit`), `impact.rs` (may-need-updating hints),
 `check.rs`, `env.rs`, `imports.rs` (deps), `overview.rs`, `live.rs` +
 `ui.rs` (live view), `hook.rs` (Claude Code hooks).
 
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). You can use, study, change and
-share ccp freely. If you distribute it or a modified version, you must
+share humle freely. If you distribute it or a modified version, you must
 share the source under the same license.

@@ -1,7 +1,7 @@
 //! Impact hints after an edit: when a struct / class changed its fields or a
 //! function changed its parameters, list the sites elsewhere that probably
 //! need the same change (struct literals, call sites), so they are found
-//! without a separate `ccp refs` + reading.
+//! without a separate `humle refs` + reading.
 //!
 //! Call [`report`] with the file's text before and after the edit; it returns
 //! a few lines to append to the command's output, or `None`.
@@ -16,6 +16,11 @@ use tree_sitter::Node;
 use crate::lang::{Lang, Parsed, walk};
 use crate::symbols::{collapse, truncate};
 use crate::walk::{display, source_files};
+
+mod cc;
+mod go;
+mod php;
+mod zig;
 
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
@@ -71,7 +76,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "Gemfile", "build.zig"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -120,6 +125,8 @@ struct Shapes {
     lang: Option<Lang>,
     fields: Vec<Fields>,
     funcs: Vec<Func>,
+    /// Java overloads share a key: their changes cannot be told apart.
+    overloaded: BTreeSet<String>,
 }
 
 impl Shapes {
@@ -129,7 +136,23 @@ impl Shapes {
             Lang::Rust => s.rust(file, n),
             Lang::Python => s.python(file, n),
             Lang::Ts | Lang::Tsx => s.ts(file, n),
+            Lang::C | Lang::Cpp => s.cc(file, n),
+            Lang::CSharp => s.csharp(file, n),
+            Lang::Java => s.java(file, n),
+            Lang::Go => s.go(file, n),
+            Lang::Php => s.php(file, n),
+            Lang::Ruby => s.funcs.extend(crate::ruby::method_shape(file, n).map(|(name, owner, params, required, variadic, receiver)| Func { name, owner, params, required, variadic, receiver })),
+            Lang::Zig => s.zig(file, n),
         });
+        if matches!(file.lang, Lang::C | Lang::Cpp) {
+            s.dedup_declarations();
+        }
+        let mut seen = BTreeSet::new();
+        for f in &s.funcs {
+            if !seen.insert(f.key()) {
+                s.overloaded.insert(f.key());
+            }
+        }
         s
     }
 
@@ -285,6 +308,65 @@ impl Shapes {
         }
         self.funcs.push(Func { name: file.text(name).into(), owner, params, required, variadic, receiver });
     }
+
+
+    fn csharp(&mut self, file: &Parsed, n: Node) {
+        const TYPES: [&str; 4] = ["class_declaration", "struct_declaration", "record_declaration", "interface_declaration"];
+        // Records and primary constructors: `record Point(int X, int Y)`.
+        if TYPES.contains(&n.kind()) {
+            if let (Some(name), Some(ps)) = (n.child_by_field_name("name"), named(n).find(|c| c.kind() == "parameter_list")) {
+                let (fields, required, _, _) = cs_params(file, ps);
+                self.fields.push(Fields { name: file.text(name).into(), fields, required });
+            }
+            return;
+        }
+        let (name, ctor) = match n.kind() {
+            "method_declaration" | "local_function_statement" => (n.child_by_field_name("name"), false),
+            "constructor_declaration" => (n.child_by_field_name("name"), true),
+            _ => return,
+        };
+        let (Some(name), Some(ps)) = (name, n.child_by_field_name("parameters")) else { return };
+        let owner = if n.kind() == "local_function_statement" {
+            None
+        } else {
+            ancestor(n, &TYPES).map(|t| field_text(file, t, "name"))
+        };
+        let (params, required, variadic, this) = cs_params(file, ps);
+        let is_static = named(n).any(|c| c.kind() == "modifier" && file.text(c) == "static");
+        let name = if ctor { "constructor".to_string() } else { file.text(name).to_string() };
+        let receiver = !ctor && (this || !is_static);
+        // Extension methods: `x.M(a)` passes the `this` parameter as the receiver.
+        let (params, required) = if this { (params[1..].to_vec(), required.saturating_sub(1)) } else { (params, required) };
+        self.funcs.push(Func { name, owner, params, required, variadic, receiver });
+    }
+
+    fn java(&mut self, file: &Parsed, n: Node) {
+        const TYPES: &[&str] = &["class_declaration", "interface_declaration", "enum_declaration", "record_declaration"];
+        match n.kind() {
+            "record_declaration" => {
+                let (Some(name), Some(ps)) = (n.child_by_field_name("name"), n.child_by_field_name("parameters")) else { return };
+                let fields: Vec<String> = named(ps).filter(|p| p.kind() == "formal_parameter").map(|p| field_text(file, p, "name")).collect();
+                self.fields.push(Fields { name: file.text(name).into(), required: fields.len(), fields });
+            }
+            "method_declaration" | "constructor_declaration" => {
+                let (Some(name), Some(ps)) = (n.child_by_field_name("name"), n.child_by_field_name("parameters")) else { return };
+                let owner = ancestor(n, TYPES).map(|c| field_text(file, c, "name"));
+                let ctor = n.kind() == "constructor_declaration";
+                let (mut params, mut variadic) = (Vec::new(), false);
+                for p in named(ps) {
+                    match p.kind() {
+                        "formal_parameter" => params.push(field_text(file, p, "name")),
+                        "spread_parameter" => variadic = true,
+                        _ => {}
+                    }
+                }
+                let is_static = named(n).any(|m| m.kind() == "modifiers" && file.text(m).split_whitespace().any(|w| w == "static"));
+                let name = if ctor { "<init>".to_string() } else { file.text(name).to_string() };
+                self.funcs.push(Func { name, owner, required: params.len(), params, variadic, receiver: !ctor && !is_static });
+            }
+            _ => {}
+        }
+    }
 }
 
 fn named<'t>(n: Node<'t>) -> impl Iterator<Item = Node<'t>> {
@@ -341,6 +423,9 @@ fn diff(old: &Shapes, new: &Shapes) -> Vec<Change> {
     }
     for o in &old.funcs {
         let key = o.key();
+        if old.overloaded.contains(&key) || new.overloaded.contains(&key) {
+            continue;
+        }
         match new.funcs.iter().find(|n| n.key() == key) {
             Some(n) if n.params != o.params || n.required != o.required || n.variadic != o.variadic => {
                 out.push(Change::Params { old: o.clone(), new: n.clone() })
@@ -368,6 +453,8 @@ impl Change {
         let s = if n == 1 { "" } else { "s" };
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => format!("struct literal{s} of {}", new.name),
+            Change::Fields { new, lang: Lang::C | Lang::Cpp, .. } => format!("initializer{s} of {}", new.name),
+            Change::Fields { new, lang: Lang::Go, .. } => format!("composite literal{s} of {}", new.name),
             Change::Fields { new, .. } => format!("construction{s} of {}", new.name),
             Change::Params { new: f, .. } | Change::Gone { old: f, .. } => format!("call{s} of {}", f.key()),
         }
@@ -402,6 +489,8 @@ impl Change {
     fn needs_update(&self, file: &Parsed, n: Node) -> bool {
         match self {
             Change::Fields { new, lang: Lang::Rust, .. } => rust_literal_outdated(file, n, new),
+            Change::Fields { old, new, lang: Lang::C | Lang::Cpp } => cc::initializer_outdated(file, n, old, new),
+            Change::Fields { old, new, lang: Lang::Go } => go::literal_outdated(file, n, old, new),
             Change::Fields { new, .. } => {
                 let ctor = Func {
                     name: new.name.clone(),
@@ -423,9 +512,31 @@ impl Change {
 /// Name at call sites: the class for constructors.
 fn call_name(f: &Func) -> &str {
     match (&f.owner, f.name.as_str()) {
-        (Some(o), "__init__" | "constructor") => o,
+        (Some(o), "__init__" | "constructor" | "<init>" | "initialize") => o,
         _ => &f.name,
     }
+}
+
+
+/// C# parameter names, how many have no default, `params`, and whether the
+/// first one is an extension method's `this`.
+fn cs_params(file: &Parsed, ps: Node) -> (Vec<String>, usize, bool, bool) {
+    let (mut names, mut required, mut variadic, mut this) = (Vec::new(), 0, false, false);
+    for (i, p) in named(ps).filter(|p| p.kind() == "parameter").enumerate() {
+        let mut cur = p.walk();
+        let kids: Vec<Node> = p.children(&mut cur).collect();
+        let modifier = |m: &str| kids.iter().any(|c| c.kind() == "modifier" && file.text(*c) == m);
+        if modifier("params") {
+            variadic = true;
+            continue;
+        }
+        this |= i == 0 && modifier("this");
+        if !kids.iter().any(|c| c.kind() == "=") {
+            required += 1;
+        }
+        names.push(field_text(file, p, "name"));
+    }
+    (names, required, variadic, this)
 }
 
 /// A Rust struct literal or pattern of `s` whose field set differs from the
@@ -504,17 +615,42 @@ impl Args {
 
 /// The arguments of `n` if it is a call of `f`.
 fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
+    if file.lang == Lang::Php {
+        return php::call_args(file, n, f);
+    }
     let want = call_name(f);
     let ctor = want != f.name;
     let (callee, args) = match n.kind() {
+        "call" if file.lang == Lang::Ruby => {
+            let (count, keywords, unknown) = crate::ruby::call_args(file, n, want, ctor, f.owner.as_deref(), f.receiver)?;
+            return Some(Args { count, keywords, unknown });
+        }
+        "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
+        "object_creation_expression" if file.lang == Lang::CSharp => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
+        "call_expression" if file.lang == Lang::Zig => return zig::call_args(file, n, f),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "new_expression" => (n.child_by_field_name("constructor")?, n.child_by_field_name("arguments")?),
+        // Java: `m(..)`, `x.m(..)`, `Cls.m(..)`; `new Cls(..)`
+        "method_invocation" => {
+            let ok = !ctor && field_text(file, n, "name") == want;
+            return ok.then(|| java_args(n)).flatten();
+        }
+        "object_creation_expression" => {
+            let ty = field_text(file, n, "type");
+            let ok = (ctor || f.owner.is_none()) && base_name(ty.rsplit('.').next().unwrap_or(&ty)) == want;
+            return ok.then(|| java_args(n)).flatten();
+        }
         _ => return None,
     };
-    let callee = if callee.kind() == "generic_function" { callee.child_by_field_name("function")? } else { callee };
+    let callee = match callee.kind() {
+        "generic_function" => callee.child_by_field_name("function")?,
+        "qualified_name" => callee.child_by_field_name("name")?,
+        _ => callee,
+    };
+    let callee = if callee.kind() == "generic_name" { callee.named_child(0)? } else { callee };
     let mut ufcs = false;
     let ok = match callee.kind() {
-        "identifier" => file.text(callee) == want && (f.owner.is_none() || ctor),
+        "identifier" => file.text(callee) == want && (f.owner.is_none() || ctor || file.lang == Lang::CSharp),
         "scoped_identifier" => {
             let path = callee.child_by_field_name("path").map(|p| base_name(file.text(p))).map(|p| {
                 if p == "Self" { impl_type(file, n).unwrap_or(p) } else { p }
@@ -527,9 +663,19 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
                 }
         }
         "field_expression" => field_text(file, callee, "field") == want && f.receiver,
+        // C++ `ns::f()`, `Cls::static_m()`
+        "qualified_identifier" => {
+            let text = collapse(file.text(callee));
+            let mut segs = text.rsplit("::").map(|s| s.split('<').next().unwrap_or(s).trim());
+            let (name, scope) = (segs.next(), segs.next());
+            name == Some(want) && f.owner.as_deref().is_none_or(|o| scope == Some(o))
+        }
         // `obj.m()`, `module.f()`, `Cls.static_m()`, `module.Cls()`: all fine
         "attribute" => field_text(file, callee, "attribute") == want,
         "member_expression" => field_text(file, callee, "property") == want,
+        // Go `pkg.F()`, `x.M()`
+        "selector_expression" => field_text(file, callee, "field") == want,
+        "member_access_expression" => callee.child_by_field_name("name").is_some_and(|m| file.text(m).split('<').next() == Some(want)),
         _ => false,
     };
     if !ok {
@@ -539,8 +685,9 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     for c in named(args) {
         match c.kind() {
             "line_comment" | "block_comment" | "comment" => continue,
-            "list_splat" | "dictionary_splat" | "spread_element" => a.unknown = true,
+            "list_splat" | "dictionary_splat" | "spread_element" | "variadic_argument" => a.unknown = true,
             "keyword_argument" => a.keywords.push(field_text(file, c, "name")),
+            "argument" if c.child_by_field_name("name").is_some() => a.keywords.push(field_text(file, c, "name")),
             _ => {}
         }
         a.count += 1;
@@ -551,6 +698,14 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
     Some(a)
 }
 
+
+/// Arguments of a Java call or `new`.
+fn java_args(n: Node) -> Option<Args> {
+    let args = n.child_by_field_name("arguments")?;
+    let count = named(args).filter(|c| !c.kind().ends_with("comment")).count();
+    Some(Args { count, keywords: Vec::new(), unknown: false })
+}
+
 /* ------------------------------------------------------------ */
 /* FILES                                                        */
 /* ------------------------------------------------------------ */
@@ -558,7 +713,11 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
 /// Parsed files of the same language family under `root` that mention one
 /// of `names`, with `after` standing in for `path`.
 fn scan(root: &Path, path: &Path, after: &str, lang: Lang, names: &BTreeSet<&str>) -> Vec<Parsed> {
-    let family = |l: Lang| if l == Lang::Tsx { Lang::Ts } else { l };
+    let family = |l: Lang| match l {
+        Lang::Tsx => Lang::Ts,
+        Lang::Cpp => Lang::C,
+        l => l,
+    };
     let me = path.canonicalize().ok();
     let mut files = source_files(root);
     let edited_inside = files.iter().any(|f| f.canonicalize().ok() == me);
@@ -588,7 +747,7 @@ mod tests {
     use super::*;
 
     fn project(files: &[(&str, &str)]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ccp-impact-{}-{}", std::process::id(), files[0].0.replace(['/', '.'], "_")));
+        let dir = std::env::temp_dir().join(format!("humle-impact-{}-{}", std::process::id(), files[0].0.replace(['/', '.'], "_")));
         let _ = std::fs::remove_dir_all(&dir);
         for (name, src) in files {
             let p = dir.join(name);
@@ -598,8 +757,8 @@ mod tests {
         dir
     }
 
-    /// Edit `files[0]` from its text to `after`, as `ccp replace` would.
-    fn run(files: &[(&str, &str)], after: &str) -> Option<String> {
+    /// Edit `files[0]` from its text to `after`, as `humle replace` would.
+    pub(super) fn run(files: &[(&str, &str)], after: &str) -> Option<String> {
         let dir = project(files);
         let path = dir.join(files[0].0);
         let r = report(&dir, &path, files[0].1, after);
@@ -646,6 +805,19 @@ mod tests {
         // renamed parameter: only the keyword call breaks
         assert!(out.contains("1 call of area ((w, h) -> (width, h))") && out.contains("use.py:4"), "{out}");
         assert!(!out.contains("use.py:3"), "{out}");
+    }
+
+
+    #[test]
+    fn java_records_ctors_and_overloads() {
+        let def = "class G {\n    record P(int x) {}\n    G(int a) {}\n    int f(int a) { return a; }\n    int f(String s) { return 0; }\n    static int h(int a) { return a; }\n}\n";
+        let user = "class U {\n    void u() {\n        new G.P(1);\n        new G(1);\n        new G(1).f(2);\n        G.h(3);\n    }\n}\n";
+        let after = "class G {\n    record P(int x, int y) {}\n    G(int a, int b) {}\n    int f(int a, int b) { return a; }\n    int f(String s) { return 0; }\n    static int h(int a, int... more) { return a; }\n}\n";
+        let out = run(&[("G.java", def), ("U.java", user)], after).expect("hint");
+        assert!(out.contains("1 construction of P (fields +y)") && out.contains("U.java:3"), "{out}");
+        assert!(out.contains("2 calls of G::<init> ((a) -> (a, b))") && out.contains("U.java:4"), "{out}");
+        // overloaded `f` is skipped; `h` still accepts one argument
+        assert!(!out.contains("G::f") && !out.contains("G::h"), "{out}");
     }
 
     #[test]

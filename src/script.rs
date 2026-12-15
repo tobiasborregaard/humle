@@ -1,4 +1,4 @@
-//! `ccp edit`: many small edits from one script on stdin. Each edit names a
+//! `humle edit`: many small edits from one script on stdin. Each edit names a
 //! symbol (or a whole file), an operation and, for inserts, only the new
 //! lines, so neither the old text nor long unique anchors have to be sent.
 //!
@@ -470,7 +470,11 @@ fn marker_error(lines: &[String], lo: usize, hi: usize, m: &str, what: &str, hit
 fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) -> anyhow::Result<Vec<Splice>> {
     let src = &file.source;
     let def = def_node(file.root(), s).context("cannot find the definition in the syntax tree")?;
-    let b = find_body(def, 3).context("has no body; use after/before \"marker\" instead")?;
+    if file.lang == Lang::Ruby {
+        let (at, ind) = crate::ruby::body_edge(file, def, end, unit)?;
+        return Ok(vec![(at, at, reindent(body, &ind))]);
+    }
+    let b = find_body(def, file.lang, 3).context("has no body; use after/before \"marker\" instead")?;
     let def_indent = indent_of(&src[line_start(src, def.start_byte())..]).to_string();
     let mut cur = b.walk();
     let members: Vec<Node> = b.named_children(&mut cur).collect();
@@ -483,7 +487,8 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
     };
     let line_indent = |n: Node| indent_of(&src[row_start(n.start_position().row)..]).to_string();
 
-    if file.lang == Lang::Python || !src[b.byte_range()].starts_with('{') {
+    let open = if file.lang == Lang::Zig { crate::zig::open_brace(b) } else { None }.unwrap_or(b.start_byte());
+    if file.lang == Lang::Python || !src[open..b.end_byte()].starts_with('{') {
         if file.lang != Lang::Python || b.kind() != "block" {
             bail!("body is not a block; use after/before \"marker\" instead");
         }
@@ -499,7 +504,6 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
         return Ok(vec![(at, at, reindent(body, &ind))]);
     }
 
-    let open = b.start_byte();
     let close = b.end_byte() - 1;
     let open_row = b.start_position().row;
     let close_row = b.end_position().row;
@@ -521,7 +525,8 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
             out.push((trim, close, format!("\n{text}{closing_indent}")));
         }
         // Rust struct fields / enum variants: the old last one needs a comma.
-        if matches!(b.kind(), "field_declaration_list" | "enum_variant_list" | "enum_body")
+        if (matches!(b.kind(), "enum_variant_list" | "enum_body" | "enumerator_list" | "enum_member_declaration_list") || (b.kind() == "field_declaration_list" && file.lang == Lang::Rust))
+            && !members.iter().any(|m| m.kind() == "enum_body_declarations")
             && let Some(last) = members.iter().rev().find(|n| !n.kind().contains("comment"))
             && !src[last.end_byte()..].trim_start().starts_with(',')
         {
@@ -545,12 +550,20 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
 /// The syntax node of `s`: the outermost node ending where it ends and starting inside its range.
 fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
     let mut n = root.descendant_for_byte_range(s.full_end.saturating_sub(1), s.full_end)?;
+    // C/C++ `struct S { … };`: the `;` is a sibling of the definition
+    if n.kind() == ";"
+        && let Some(p) = n.prev_sibling()
+    {
+        n = p;
+    }
     let mut best = None;
     loop {
         if n.start_byte() < s.full_start || n.end_byte() > s.full_end || n.parent().is_none() {
             break;
         }
-        if n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end {
+        // A Python class body (`block`) starts at its first statement: when that is
+        // also the last one, the block spans exactly the method.
+        if (n.end_byte() == s.full_end || n.end_byte() + 1 == s.full_end) && n.kind() != "block" {
             best = Some(n);
         }
         n = n.parent()?;
@@ -558,22 +571,35 @@ fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
     best
 }
 
-fn find_body(n: Node, depth: u8) -> Option<Node> {
+fn find_body(n: Node, lang: Lang, depth: u8) -> Option<Node> {
     if let Some(b) = n.child_by_field_name("body") {
+        return Some(b);
+    }
+    if lang == Lang::Go && n.kind() == "struct_type" {
+        return n.named_child(0); // Go: its field_declaration_list
+    }
+    // Zig kinds (`variable_declaration`, `assignment_expression`...) that other grammars share
+    if lang == Lang::Zig && let Some(b) = crate::zig::body(n) {
         return Some(b);
     }
     if depth == 0 {
         return None;
     }
     for f in ["definition", "declaration", "value"] {
-        if let Some(b) = n.child_by_field_name(f).and_then(|c| find_body(c, depth - 1)) {
+        if let Some(b) = n.child_by_field_name(f).and_then(|c| find_body(c, lang, depth - 1)) {
             return Some(b);
         }
     }
     let mut cur = n.walk();
     n.named_children(&mut cur)
-        .filter(|c| matches!(c.kind(), "variable_declarator" | "lexical_declaration" | "variable_declaration"))
-        .find_map(|c| find_body(c, depth - 1))
+        // JS declarators; C/C++ templates, typedefs and `struct S { … } s;`
+        .filter(|c| {
+            matches!(
+                c.kind(),
+                "variable_declarator" | "lexical_declaration" | "variable_declaration" | "function_definition" | "struct_specifier" | "class_specifier" | "union_specifier" | "enum_specifier" | "type_spec" | "struct_type"
+            )
+        })
+        .find_map(|c| find_body(c, lang, depth - 1))
 }
 
 /// Whole file: `end` appends, `start` goes after the leading imports.
@@ -728,7 +754,7 @@ pub fn run(script: &str, within: &Path, force: bool, dry_run: bool) -> anyhow::R
         if st.final_text() == st.orig_text {
             continue;
         }
-        let tmp = st.path.with_extension("ccp-edit-tmp");
+        let tmp = tmp_path(&st.path, "humle-edit-tmp");
         let res = std::fs::write(&tmp, st.final_text()).and_then(|_| match std::fs::metadata(&st.path) {
             Ok(meta) => std::fs::set_permissions(&tmp, meta.permissions()),
             Err(_) => Ok(()),
@@ -771,6 +797,14 @@ pub fn run(script: &str, within: &Path, force: bool, dry_run: bool) -> anyhow::R
     }
     out.push_str(&hints);
     Ok(out)
+}
+
+/// `shape.cpp` -> `shape.cpp.<suffix>`: unique per file, so `shape.h` and
+/// `shape.cpp` edited together do not share a staging file.
+pub fn tmp_path(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{suffix}"));
+    path.with_file_name(name)
 }
 
 /// `src/a.rs: 2 edits, +3 -1 (lines 412-420, 3010)`
@@ -895,7 +929,7 @@ mod tests {
     }
 
     fn dir(name: &str, files: &[(&str, &str)]) -> Dir {
-        let d = std::env::temp_dir().join(format!("ccp-script-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("humle-script-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         for (f, src) in files {
             let p = d.join(f);

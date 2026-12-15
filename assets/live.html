@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>ccp live</title>
+<title>humle live</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <style>
   :root {
     --bg: #1a1915; --panel: rgb(33 32 28 / 0.86); --line: #34322c; --text: #f0eee6; --muted: #a8a59b;
-    --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
+    --honey: #f2a516; --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
     --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   }
@@ -41,10 +41,21 @@
   .snip pre { margin: 0; padding: 5px 9px 7px; white-space: pre; overflow: hidden; }
   .snip .ln { display: inline-block; min-width: 3ch; margin-right: 9px; text-align: right; color: var(--muted); opacity: .5; }
   .snip .more { color: var(--muted); font-style: italic; }
+  /* syntax colours, IDE-style */
+  .snip .t-k { color: #c792ea; }
+  .snip .t-s { color: #a8c97f; }
+  .snip .t-n { color: #f0a868; }
+  .snip .t-c { color: #7f7b70; font-style: italic; }
+  .snip .t-t { color: #e5c07b; }
+  .snip .t-f { color: #7fb4e6; }
+  .snip .t-m { color: #56c3c8; }
+  .snip .t-a { color: #d4a27f; }
+  .snip .t-l { color: #e06c75; }
+  .snip .t-p { color: #a8a59b; }
 
   #hud { position: fixed; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
   .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(6px); }
-  .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--clay); }
+  .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--honey); }
   .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
   .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
   .label { font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
@@ -53,8 +64,8 @@
   .stats { font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .stats b { color: var(--text); font-weight: 600; }
   .now { font: 13px var(--mono); color: var(--text); display: flex; gap: 8px; white-space: nowrap; }
-  .now .p { color: var(--clay); }
-  .now .t { overflow: hidden; border-right: 1.5px solid var(--clay); padding-right: 2px; animation: type .7s steps(40) both, caret .9s step-end infinite; }
+  .now .p { color: var(--honey); }
+  .now .t { overflow: hidden; border-right: 1.5px solid var(--honey); padding-right: 2px; animation: type .7s steps(40) both, caret .9s step-end infinite; }
   @keyframes type { from { max-width: 0; } to { max-width: 80ch; } }
   @keyframes caret { 50% { border-color: transparent; } }
   .roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 11px var(--mono); }
@@ -71,14 +82,19 @@
   .dot.off { background: var(--muted); box-shadow: none; animation: none; }
   @keyframes blink { 50% { opacity: .35; } }
   .head .proj { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; }
+  .projbar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); color: var(--muted); }
+  .projbar select { flex: 1; min-width: 0; background: #1a1915; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); padding: 2px 4px; }
+  .projbar .wts { white-space: nowrap; }
+  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; color: var(--honey); border: 1px solid var(--honey); padding: 0 6px; border-radius: 4px; }
+  .projbar .other[hidden] { display: none; }
   .head label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--muted); }
   .tools { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
   .tools .legend { flex: 1; padding: 0; border: 0; }
   .tools button { all: unset; cursor: pointer; white-space: nowrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px; }
-  .tools button:hover { color: var(--clay); border-color: var(--clay); }
+  .tools button:hover { color: var(--honey); border-color: var(--honey); }
   .head button { all: unset; cursor: pointer; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; }
-  .head button:hover { color: var(--clay); border-color: var(--clay); }
-  .head input { accent-color: var(--clay); margin: 0; }
+  .head button:hover { color: var(--honey); border-color: var(--honey); }
+  .head input { accent-color: var(--honey); margin: 0; }
   .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
   .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
   #log { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
@@ -92,7 +108,7 @@
   .sv { margin-left: auto; flex: none; font: 11px var(--mono); color: var(--sage); }
   .who { display: flex; align-items: center; gap: 4px; margin-top: 2px; font: 11px var(--mono); color: var(--c); }
   .files { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
-  .files button { all: unset; cursor: pointer; color: var(--clay); font-size: 12px; }
+  .files button { all: unset; cursor: pointer; color: var(--honey); font-size: 12px; }
   .files button:hover { text-decoration: underline; }
   .empty { padding: 20px 14px; color: var(--muted); }
   #tip { position: fixed; pointer-events: none; padding: 4px 8px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); font: 11px var(--mono); display: none; z-index: 5; }
@@ -116,17 +132,22 @@
     <label title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
     <label title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
     <label title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
-    <label title="Pop up the code that ccp edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <label title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+  </div>
+  <div class="projbar">
+    <select id="projsel" title="Which project to show. auto: stay on the current one while it is active, move to another only after it has been quiet for a while. Worktrees of a repo show on its graph."></select>
+    <span class="wts" id="wts"></span>
+    <button class="other" id="other" hidden title="Another project is active: show it"></button>
   </div>
   <div class="tools">
     <div class="legend" id="legend"></div>
-    <button id="idle" title="Remove agents that are not active right now (ccp agent --prune)">clear idle</button>
-    <button id="clear" title="Clear this project's history (ccp clear)">clear</button>
+    <button id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
+    <button id="clear" title="Clear this project's history (humle clear)">clear</button>
   </div>
   <ol id="log"></ol>
 </aside>
 <div id="tip"></div>
-<div id="wait">waiting for ccp…<br /><br />run any ccp command in a project</div>
+<div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
 <div id="gpu"></div>
 
 <script type="module">
@@ -195,6 +216,10 @@ const S = {
   cam: { x: 0, y: 0, z: 1 }, camTo: null, lastMove: 0, userUntil: 0,
   marks: new Map(), latest: null, shocks: [], agents: [], trails: [], agentColor: new Map(),
   focus: false, follow: true, paused: false, hover: null,
+  layouts: new Map(),        // repo -> {nodes, cam}: switching back keeps the layout
+  pin: new URLSearchParams(location.search).get("project") ?? localStorage.getItem("humle.pin") ?? "", // repo to show; "" = auto
+  projects: [], group: [],   // index from /humle-projects.json; feeds shown now
+  feeds: new Map(),          // root -> {updated, doc}
 };
 
 /* ================= renderer: WebGPU, else Canvas 2D ================= */
@@ -290,7 +315,7 @@ async function initGPU() {
     bufs[key + "Size"] = size;
   };
   let lost = false;
-  window.__ccpGpu = device; // lets a test simulate a lost device
+  window.__humleGpu = device; // lets a test simulate a lost device
   device.lost.then((info) => { lost = true; console.warn("webgpu device lost:", info.reason, info.message); });
   return {
     name: "webgpu",
@@ -364,7 +389,13 @@ function topFolder(id) { const p = id.split("/"); return p.length < 2 ? "(root)"
 
 function setGraph(doc) {
   const reset = doc.root !== S.root;
-  if (reset) { S.nodes.clear(); S.root = doc.root; S.marks.clear(); }
+  let restored = false;
+  if (reset) {
+    if (S.root !== null) S.layouts.set(S.root, { nodes: S.nodes, cam: { ...S.cam } });
+    const saved = S.layouts.get(doc.root);
+    S.nodes = saved?.nodes ?? new Map(); S.root = doc.root; S.marks.clear(); S.camTo = null;
+    if (saved) { Object.assign(S.cam, saved.cam); restored = true; }
+  }
   const folders = [...new Set(doc.nodes.map((n) => topFolder(n.id)))].sort();
   const keep = new Set(doc.nodes.map((n) => n.id));
   for (const id of [...S.nodes.keys()]) if (!keep.has(id)) S.nodes.delete(id);
@@ -396,7 +427,8 @@ function setGraph(doc) {
   });
   S.edges = doc.edges.filter((e) => S.nodes.has(e.source) && S.nodes.has(e.target) && e.source !== e.target)
     .map((e) => ({ s: S.nodes.get(e.source), t: S.nodes.get(e.target) }));
-  if (reset) {
+  if (reset && restored) S.alpha = fresh ? 0.3 : 0;
+  else if (reset) {
     S.alpha = 1;
     S.autoFit = true;
     for (let i = 0; i < 220; i++) tick(); // settle most of it before the first frame
@@ -477,11 +509,12 @@ const filesOf = (a) => [...new Set([...(a.edited ?? []), ...(a.added ?? []), ...
 const kindOf = (a) => a.cmd === "git" ? "repo" : a.cmd === "fs" ? ((a.added?.length ?? 0) && !(a.modified?.length ?? 0) ? "added" : "changed") : a.edited?.length ? "edit" : "read";
 const colorOf = (a) => { const k = kindOf(a); return k === "repo" ? REPO : MARK[k]; };
 const isRepo = (a) => a.cmd === "fs" || a.cmd === "git";
-const unnamed = (n) => /^claude(-[0-9a-f]{6})?$/.test(n) || n === "you";
-const shownName = (n) => (/^claude-[0-9a-f]{6}$/.test(n) ? "claude" : n);
+// a worktree's agents are named "<agent> ⎇ <worktree>"
+const unnamed = (n) => /^(claude(-[0-9a-f]{6})?|you)( ⎇ .*)?$/.test(n);
+const shownName = (n) => n.replace(/^claude-[0-9a-f]{6}/, "claude");
 const agentOf = (a) => (isRepo(a) ? null : a.agent ?? "claude");
 const cmdText = (a) => a.cmd === "agent" && a.args.includes("--done") ? `${a.agent} is done` : cmdText_(a);
-const cmdText_ = (a) => (isRepo(a) ? `${a.cmd} ${a.args}` : TOOL_EVENTS.has(a.cmd) ? `${a.cmd[0].toUpperCase()}${a.cmd.slice(1)} ${a.args}` : `ccp ${a.cmd} ${a.args}`).slice(0, 80);
+const cmdText_ = (a) => (isRepo(a) ? `${a.cmd} ${a.args}` : TOOL_EVENTS.has(a.cmd) ? `${a.cmd[0].toUpperCase()}${a.cmd.slice(1)} ${a.args}` : `humle ${a.cmd} ${a.args}`).slice(0, 80);
 
 function digest(doc) {
   const now = doc.updated;
@@ -506,7 +539,7 @@ function digest(doc) {
     if (a.cmd === "map" || a.cmd === "overview" || a.cmd === "check") continue;
     const st = steps.get(n) ?? []; for (const x of f.slice(0, 2)) if (st.at(-1) !== x) st.push(x); steps.set(n, st);
   }
-  // finished (`ccp agent --done`), cleared, or long idle: gone until it acts again
+  // finished (`humle agent --done`), cleared, or long idle: gone until it acts again
   const done = doc.done ?? {};
   // Unregistered sessions (claude-<id>, you) are shown only while active.
   const gone = (name) => (done[name] ?? 0) >= last.get(name).t || now - last.get(name).t > (unnamed(name) ? AGENT_ACTIVE : AGENT_GONE);
@@ -527,14 +560,14 @@ function renderHud(doc) {
   const last = [...acts].reverse().find((a) => !isRepo(a)) ?? acts.at(-1);
   const pct = saved + spent ? Math.round((100 * saved) / (saved + spent)) : 0;
   $("hud").innerHTML = `
-    <div class="saved" title="Estimate: what the usual alternative (whole-file reads, grep, raw tool output, Read+Edit) would have put into context, minus what ccp printed, at ~4 bytes per token. map/overview count as zero.">
+    <div class="saved" title="Estimate: what the usual alternative (whole-file reads, grep, raw tool output, Read+Edit) would have put into context, minus what humle printed, at ~4 bytes per token. map/overview count as zero.">
       <div class="label">tokens saved</div><div class="big" id="savedNum">${fmt(shownSaved)}</div>
       <div class="sub">${fmt(spent)} spent · ${pct}% less</div></div>
     <div class="stats"><span><b>${S.agents.filter((a) => a.active).length}</b> agents</span><span><b>${acts.filter((a) => !isRepo(a)).length}</b> actions</span>
       <span style="color:${MARK.read}"><b>${count("read")}</b> read</span><span style="color:${MARK.edit}"><b>${count("edit")}</b> edited</span>
       <span style="color:${MARK.changed}"><b>${count("changed") + count("added")}</b> changed</span></div>
     ${last ? `<div class="now"><span class="p">❯</span><span class="t" style="border-color:${colorOf(last)}">${esc(cmdText(last))}</span></div>` : ""}
-    <ul class="roster">${S.agents.map((a) => `<li class="${a.active ? "on" : ""}" style="--c:${a.color}"><span class="ic">${icon(a.name, 14)}</span><span title="${unnamed(a.name) ? "not registered: ccp agent &lt;name&gt;" : ""}">${esc(shownName(a.name))}</span><span class="at">@ ${esc(a.file ? base(a.file) : "—")}</span><span class="task">${esc(a.task ?? "")}</span></li>`).join("")}</ul>`;
+    <ul class="roster">${S.agents.map((a) => `<li class="${a.active ? "on" : ""}" style="--c:${a.color}"><span class="ic">${icon(a.name, 14)}</span><span title="${unnamed(a.name) ? "not registered: humle agent &lt;name&gt;" : ""}">${esc(shownName(a.name))}</span><span class="at">@ ${esc(a.file ? base(a.file) : "—")}</span><span class="task">${esc(a.task ?? "")}</span></li>`).join("")}</ul>`;
 }
 
 let logKey = "";
@@ -544,7 +577,7 @@ function renderLog(doc) {
   if (key === logKey) return;
   const freshFrom = Number(logKey.split(":")[1] ?? 0);
   logKey = key;
-  if (!entries.length) { $("log").innerHTML = `<li class="empty">No activity yet. Run any ccp command in this project, or <code>ccp watch</code>.</li>`; return; }
+  if (!entries.length) { $("log").innerHTML = `<li class="empty">No activity yet. Run any humle command in this project, or <code>humle watch</code>.</li>`; return; }
   $("log").innerHTML = entries.map((a) => {
     const files = filesOf(a), sv = (a.alternative ?? 0) - (a.printed ?? 0), who = agentOf(a);
     return `<li class="entry ${freshFrom && a.t > freshFrom ? "fresh" : ""}">
@@ -557,6 +590,60 @@ function renderLog(doc) {
 
 /* ================= code popups ================= */
 // A short view of inserted code, hanging below its file for a few seconds.
+// Syntax highlighting: one sticky regex per language, tokens become spans
+// that are closed and reopened at line breaks so each line can carry its number.
+const KW = {
+  rs: "as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while",
+  js: "abstract as async await break case catch class const continue debugger declare default delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let new null of private protected public readonly return satisfies set static super switch this throw true try type typeof undefined var void while yield",
+  py: "and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return self True try while with yield match case",
+};
+const LANG = { rs: "rs", ts: "js", tsx: "js", js: "js", jsx: "js", mjs: "js", cjs: "js", mts: "js", cts: "js", py: "py", pyi: "py" };
+const TOK = {
+  rs: [["c", /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/], ["a", /#!?\[[^\]\n]*\]?/], ["s", /b?r#+"[\s\S]*?(?:"#+|$)|b?r"[^"]*(?:"|$)|b?"(?:\\[\s\S]|[^"\\])*(?:"|$)|b?'(?:\\.|[^'\\\n])'/], ["l", /'[A-Za-z_]\w*/], ["m", /[A-Za-z_]\w*!/]],
+  js: [["c", /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/], ["s", /`(?:\\[\s\S]|[^`\\])*(?:`|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?/], ["a", /@[A-Za-z_]\w*/]],
+  py: [["c", /#[^\n]*/], ["s", /[rRbBfFuU]{0,2}(?:"""[\s\S]*?(?:"""|$)|'''[\s\S]*?(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?)/], ["a", /@[A-Za-z_][\w.]*/]],
+};
+const COMMON = [["n", /\b(?:0[xob][\da-fA-F_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?:[a-z]\w*)?\b/], ["w", /[A-Za-z_$][\w$]*/], ["p", /[{}()[\];,.:<>=+\-*/%&|^!?~]+/]];
+const PRIM = /^(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool|char|str|string|number|boolean|any|unknown|never|void|int|float|bytes|list|dict|tuple|set)$/;
+const DEF = new Set(["fn", "def", "function"]);
+const HL = {};
+for (const lang of ["rs", "js", "py"]) {
+  const rules = [...TOK[lang], ...COMMON];
+  HL[lang] = { kw: new Set(KW[lang].split(" ")), re: new RegExp(rules.map(([, r]) => `(${r.source})`).join("|"), "gy"), names: rules.map(([n]) => n),
+    groups: rules.map(([, r]) => new RegExp(r.source + "|").exec("").length) };
+}
+function highlight(text, file) {
+  const lang = LANG[file.slice(file.lastIndexOf(".") + 1).toLowerCase()];
+  if (!lang) return text.split("\n").map(esc);
+  const { kw, re, names, groups } = HL[lang];
+  const toks = [];
+  let i = 0, prev = "";
+  while (i < text.length) {
+    re.lastIndex = i;
+    const m = re.exec(text);
+    if (!m || !m[0]) { toks.push([null, text[i]]); i++; continue; }
+    let g = 1, k = 0;
+    while (m[g] === undefined) g += groups[k++];
+    let cls = names[k];
+    const w = m[0];
+    if (cls === "w") {
+      const next = text.slice(i + w.length).match(/^\s*(\(|::<|<)?/)?.[1];
+      cls = kw.has(w) ? "k" : /^[A-Z]/.test(w) || PRIM.test(w) ? "t" : next === "(" || next === "::<" || DEF.has(prev) ? "f" : null;
+    }
+    toks.push([cls, w]);
+    if (!/^\s+$/.test(w)) prev = w;
+    i += w.length;
+  }
+  const lines = [""];
+  for (const [cls, t] of toks) {
+    t.split("\n").forEach((part, j) => {
+      if (j) lines.push("");
+      if (part) lines[lines.length - 1] += cls ? `<span class="t-${cls}">${esc(part)}</span>` : esc(part);
+    });
+  }
+  return lines;
+}
+
 const SNIP_LIFE = 7000, SNIP_FADE = 800, SNIP_KEEP = 3;
 S.snips = []; S.code = true;
 function addSnip(s, a) {
@@ -567,7 +654,7 @@ function addSnip(s, a) {
   el.className = "snip";
   el.style.setProperty("--c", (who && S.agentColor.get(who)) || colorOf(a));
   el.innerHTML = `<div class="sh"><b>${esc(base(s.file))}:${s.line}</b>${who ? `<span>${esc(shownName(who))}</span>` : ""}<span class="n">+${lines.length + (more ? Number(more.match(/\d+/)[0]) : 0)}</span></div>`
-    + `<pre>${lines.map((l, i) => `<span class="ln">${s.line + i}</span>${esc(l)}`).join("\n")}${more ? `\n<span class="ln"></span><span class="more">${esc(more)}</span>` : ""}</pre>`;
+    + `<pre>${highlight(lines.join("\n"), s.file).map((l, i) => `<span class="ln">${s.line + i}</span>${l}`).join("\n")}${more ? `\n<span class="ln"></span><span class="more">${esc(more)}</span>` : ""}</pre>`;
   $("snips").append(el);
   S.snips.push({ id: s.file, el, t: performance.now() });
   while (S.snips.length > SNIP_KEEP) S.snips.shift().el.remove();
@@ -582,7 +669,7 @@ function renderBadges() {
     el.style.setProperty("--c", a.color);
     el.classList.toggle("idle", !a.active);
     el.classList.toggle("anon", unnamed(a.name));
-    el.title = unnamed(a.name) ? `${a.name}: not registered (ccp agent <name>)` : a.name;
+    el.title = unnamed(a.name) ? `${a.name}: not registered (humle agent <name>)` : a.name;
     const html = `${icon(a.name)}<b>${esc(shownName(a.name))}</b>`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -592,15 +679,22 @@ $("legend").innerHTML = Object.entries(MARK).map(([k, c]) => `<span><i style="ba
 $("log").addEventListener("click", (e) => { const id = e.target.closest("button[data-id]")?.dataset.id; if (id) focusNode(id, true); });
 $("follow").onchange = (e) => (S.follow = e.target.checked);
 $("focus").onchange = (e) => { S.focus = e.target.checked; fit(false); };
+const forRoots = (path) => Promise.all(S.group.map((r) => fetch(`${path}?root=${encodeURIComponent(r)}`, { method: "POST" }).catch(() => {})));
 $("clear").onclick = async () => {
-  if (!confirm("Clear this project's ccp history?")) return;
-  try { await fetch("/ccp-clear", { method: "POST" }); } catch {}
-  logKey = ""; S.lastT = -1; S.shocks = [];
+  if (!confirm(S.group.length > 1 ? "Clear the humle history of this project and its worktrees?" : "Clear this project's humle history?")) return;
+  await forRoots("/humle-clear");
+  logKey = ""; S.lastT = -1; S.shocks = []; S.feeds.clear();
 };
 $("idle").onclick = async () => {
-  try { await fetch("/ccp-prune", { method: "POST" }); } catch {}
-  S.lastT = -1; // re-read now
+  await forRoots("/humle-prune");
+  S.lastT = -1; S.feeds.clear(); // re-read now
   poll();
+};
+$("projsel").onchange = (e) => { S.pin = e.target.value; localStorage.setItem("humle.pin", S.pin); pickerKey = ""; poll(); };
+$("other").onclick = (e) => {
+  const repo = e.target.dataset.repo;
+  if (S.pin) { S.pin = repo; localStorage.setItem("humle.pin", repo); } else S.jump = repo;
+  pickerKey = ""; poll();
 };
 $("pause").onchange = (e) => { S.paused = e.target.checked; $("dot").classList.toggle("off", S.paused); };
 $("code").onchange = (e) => { S.code = e.target.checked; if (!S.code) { S.snips.forEach((p) => p.el.remove()); S.snips = []; } };
@@ -617,16 +711,103 @@ function focusNode(id, force) {
   S.camTo = { x: n.x, y: n.y, z: force ? Math.max(S.cam.z, 1.1) : S.cam.z };
 }
 
+/* ================= projects ================= */
+// Every repo has one graph: its git worktrees show on it, their agents named
+// "<agent> ⎇ <worktree>". The view stays on one repo: the pinned one, or in
+// auto mode the current one until it has been quiet for QUIET_MS.
+const QUIET_MS = 45 * 1000;
+const WT = " ⎇ ";
+const home = (p) => p.replace(/^\/home\/[^/]+/, "~");
+const wtName = (root, repo) => (root === repo ? "" : base(root).replace(/^agent-/, "").slice(0, 10));
+
+function groups() {
+  const m = new Map();
+  for (const p of S.projects) {
+    const g = m.get(p.repo) ?? { repo: p.repo, roots: [], updated: 0 };
+    g.roots.push(p.root); g.updated = Math.max(g.updated, p.updated ?? 0); m.set(p.repo, g);
+  }
+  return [...m.values()].sort((a, b) => b.updated - a.updated);
+}
+
+function chooseRepo(gs) {
+  if (S.pin && gs.some((g) => g.repo === S.pin)) return S.pin;
+  if (S.jump && gs.some((g) => g.repo === S.jump)) { const j = S.jump; S.jump = null; return j; }
+  const cur = gs.find((g) => g.repo === S.root);
+  if (!cur) return gs[0]?.repo ?? null;
+  return gs[0].repo !== cur.repo && Date.now() - cur.updated > QUIET_MS ? gs[0].repo : cur.repo;
+}
+
+let pickerKey = "";
+function renderPicker(gs, repo) {
+  const now = Date.now(), live = (g) => now - g.updated < AGENT_ACTIVE;
+  const key = [S.pin, repo, ...gs.map((g) => `${g.repo}:${g.roots.length}:${live(g)}`)].join("|");
+  if (key !== pickerKey) {
+    pickerKey = key;
+    const cur = gs.find((g) => g.repo === repo);
+    const label = (g) => `${live(g) ? "● " : ""}${base(g.repo)}${g.roots.length > 1 ? ` (+${g.roots.length - (g.roots.includes(g.repo) ? 1 : 0)} worktree${g.roots.length > 2 ? "s" : ""})` : ""} · ${home(g.repo)}`;
+    $("projsel").innerHTML = `<option value="">auto${cur && !S.pin ? `: ${esc(base(cur.repo))}` : ""}</option>`
+      + gs.map((g) => `<option value="${esc(g.repo)}">${esc(label(g))}</option>`).join("");
+    $("projsel").value = S.pin && gs.some((g) => g.repo === S.pin) ? S.pin : "";
+    const wts = cur ? cur.roots.filter((r) => r !== cur.repo) : [];
+    $("wts").textContent = wts.length ? `${WT.trim()} ${wts.length}` : "";
+    $("wts").title = wts.map(home).join("\n");
+  }
+  // another repo is busy while this one is shown: offer it instead of jumping there
+  const shownAt = gs.find((g) => g.repo === repo)?.updated ?? 0;
+  const other = gs.find((g) => g.repo !== repo && live(g) && g.updated > shownAt);
+  $("other").hidden = !other;
+  if (other) { $("other").textContent = `▸ ${base(other.repo)}`; $("other").dataset.repo = other.repo; $("other").title = `${home(other.repo)} is active: show it`; }
+}
+
+/** The feeds of a repo and its worktrees, fetched when they changed, as one doc. */
+async function loadRepo(repo) {
+  const entries = S.projects.filter((p) => p.repo === repo);
+  for (const r of [...S.feeds.keys()]) if (!entries.some((p) => p.root === r)) S.feeds.delete(r);
+  await Promise.all(entries.map(async (p) => {
+    if (S.feeds.get(p.root)?.updated === p.updated) return;
+    const res = await fetch(`/humle-live.json?root=${encodeURIComponent(p.root)}&t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return;
+    const doc = await res.json();
+    if (doc && Array.isArray(doc.nodes) && Array.isArray(doc.activity)) S.feeds.set(p.root, { updated: p.updated, doc });
+  }));
+  // the main checkout first: its graph is the base, worktrees add their new files
+  S.group = entries.map((p) => p.root).filter((r) => S.feeds.has(r)).sort((a, b) => (b === repo) - (a === repo));
+  if (!S.group.length) return null;
+  if (S.group.length === 1 && S.group[0] === repo) return S.feeds.get(repo).doc;
+  const nodes = new Map(), edges = new Map(), activity = [], done = {};
+  let updated = 0;
+  for (const root of S.group) {
+    const d = S.feeds.get(root).doc, wt = wtName(root, repo);
+    for (const n of d.nodes) if (!nodes.has(n.id)) nodes.set(n.id, n);
+    for (const e of d.edges) edges.set(e.source + "\n" + e.target, e);
+    for (const a of d.activity) activity.push(!wt ? a : isRepo(a) ? { ...a, args: `[${wt}] ${a.args}` } : { ...a, agent: (a.agent ?? "claude") + WT + wt });
+    for (const [k, v] of Object.entries(d.done ?? {})) done[wt ? k + WT + wt : k] = v;
+    updated = Math.max(updated, d.updated ?? 0);
+  }
+  activity.sort((a, b) => a.t - b.t);
+  return { root: repo, nodes: [...nodes.values()], edges: [...edges.values()], activity: activity.slice(-400), done, updated,
+    fingerprint: S.group.map((r) => S.feeds.get(r).doc.fingerprint).join("|") };
+}
+
 /* ================= polling ================= */
+let polling = false;
 async function poll() {
-  if (S.paused) return;
+  if (S.paused || polling) return;
+  polling = true;
+  try { await pollOnce(); } finally { polling = false; }
+}
+async function pollOnce() {
   let doc;
   try {
-    const res = await fetch(`/ccp-live.json?t=${Date.now()}`, { cache: "no-store" });
+    const res = await fetch(`/humle-projects.json?t=${Date.now()}`, { cache: "no-store" });
     if (!res.ok) return;
-    doc = await res.json();
+    S.projects = await res.json();
+    const gs = groups(), repo = chooseRepo(gs);
+    renderPicker(gs, repo);
+    if (!repo) return;
+    doc = await loadRepo(repo);
   } catch { return; }
-  if (!doc || !Array.isArray(doc.nodes) || !Array.isArray(doc.activity)) return;
+  if (!doc) return;
   $("wait").style.display = "none";
   const lastT = doc.activity.at(-1)?.t ?? 0;
   if (doc.root === S.root && doc.fingerprint === S.fingerprint && lastT === S.lastT) return; // nothing new
@@ -639,8 +820,8 @@ async function poll() {
   const since = !firstLoad ? S.lastT : switched ? Date.now() - 10000 : Infinity;
   const fresh = doc.activity.filter((a) => a.t > since);
   S.doc = doc; S.fingerprint = doc.fingerprint; S.lastT = lastT;
-  $("proj").textContent = doc.root.replace(/^\/home\/[^/]+/, "~");
-  document.title = `ccp live · ${base(doc.root)}`;
+  $("proj").title = home(doc.root);
+  document.title = `humle live · ${base(doc.root)}`;
   digest(doc);
   renderHud(doc); renderLog(doc); renderBadges();
   // only the newest event pulses; a burst gets no rings at all

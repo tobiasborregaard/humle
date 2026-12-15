@@ -1,0 +1,56 @@
+---
+import Landing from '../layouts/Landing.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import BrbbMark from '../components/BrbbMark.astro';
+import { SITE, hasDonate } from '../lib/site';
+
+const mail = (subject: string) => `mailto:${SITE.email}?subject=${encodeURIComponent(subject)}`;
+---
+<Landing title="Support · humle" description="Get help with humle, report a bug or a security issue, or support its development.">
+	<SiteHeader />
+	<main id="main" class="wrap py-12 sm:py-16"><div class="mx-auto max-w-3xl">
+		<p class="m-0 text-sm text-mute dark:text-moon-mute">humle by <BrbbMark /></p>
+		<h1 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Support</h1>
+		<p class="mt-4 text-lg text-ink-2 dark:text-moon-2">
+			humle is made by brbb.dk and is free software. Here's how to get help, and how to help back.
+		</p>
+
+		<div class="mt-8 grid gap-4 sm:grid-cols-2">
+			<section class="card p-5">
+				<h2 class="m-0 text-lg font-semibold">Get help</h2>
+				<p class="mt-2">Most answers are in the <a href="/docs/">documentation</a>, which covers every command, the Claude Code integration and the live view. The <a href="/docs/faq/">FAQ</a> answers the common questions.</p>
+				<p class="mt-2">Still stuck? Write to <a href={mail('humle: question')}>{SITE.email}</a>.</p>
+			</section>
+			<section class="card p-5">
+				<h2 class="m-0 text-lg font-semibold">Report a bug</h2>
+				<p class="mt-2">Email <a href={mail('humle: bug report')}>{SITE.email}</a> with what you did, what happened, and the output of <code>humle --version</code>, the command you ran and its output (a small file that shows the problem helps most).</p>
+			</section>
+			<section class="card p-5">
+				<h2 class="m-0 text-lg font-semibold">Security issues</h2>
+				<p class="mt-2">Please report vulnerabilities privately to <a href={mail('humle: security report')}>{SITE.email}</a>, not in public, and give us time to ship a fix.</p>
+			</section>
+			<section class="card p-5">
+				<h2 class="m-0 text-lg font-semibold">Business and licensing</h2>
+				<p class="mt-2">Want to bundle humle, or need something the <a href="/license/">GPL</a> doesn't cover? Ask at <a href={mail('humle: licensing')}>{SITE.email}</a>.</p>
+			</section>
+		</div>
+
+		{hasDonate && (
+			<section id="donate" class="card mt-8 overflow-hidden p-0">
+				<div class="bg-[linear-gradient(135deg,#ffc23d,#e08a00)] px-6 py-8 text-night">
+					<h2 class="m-0 text-2xl font-bold">Support humle</h2>
+					<p class="mt-2 max-w-xl text-night/85">
+						humle is built in spare time and given away for free. If it saves you time, a donation of any size keeps it going.
+					</p>
+					<a href={SITE.donateUrl} rel="noopener" class="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 font-semibold text-[#7a4600] no-underline shadow hover:no-underline hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400">
+						Donate
+						<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+					</a>
+					<p class="mt-3 text-sm text-night/70">Secure card payment via Stripe. You choose the amount.</p>
+				</div>
+			</section>
+		)}
+	</div></main>
+	<SiteFooter />
+</Landing>

@@ -1,0 +1,34 @@
+---
+import BrbbMark from './BrbbMark.astro';
+import { SITE, hasDonate } from '../lib/site';
+import { DL_URL } from '../lib/releases';
+const { version } = Astro.props as { version?: string };
+---
+<footer class="border-t border-line py-10 text-sm text-mute dark:border-night-line dark:text-moon-mute">
+	<div class="wrap grid gap-6 sm:grid-cols-[1fr_auto] sm:items-start">
+		<div class="space-y-2">
+			<p class="m-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+				<img src="/favicon.svg" alt="" width="18" height="18" />
+				<span class="font-semibold text-ink dark:text-moon">humle<span data-latest-footer>{version ? ` ${version}` : ''}</span></span>
+				<span>by <a href={SITE.orgUrl} class="text-ink no-underline hover:underline dark:text-moon"><BrbbMark /></a></span>
+			</p>
+			<p class="m-0">
+				© {SITE.year} <a href={SITE.orgUrl}>brbb.dk</a>. Free software under the{' '}<a href="/license/">{SITE.licenseName}</a>.
+			</p>
+			<p class="m-0">
+				The bee visits the lily: humle is the sibling of{' '}
+				<a href="https://lily.brbb.dk" class="text-lily-text dark:text-lily-text-dark">lily</a>, readable CI/CD in one binary.
+				From the <a href={SITE.orgUrl}>brbb</a> family.
+			</p>
+		</div>
+		<nav class="flex flex-wrap gap-x-5 gap-y-2" aria-label="Footer">
+			<a href="/docs/">Documentation</a>
+			<a href="/support/">Support{hasDonate ? ' & donate' : ''}</a>
+			<a href={`mailto:${SITE.email}`}>{SITE.email}</a>
+			<a href="/license/">License</a>
+			<a href="/install.sh">install.sh</a>
+			<a href="https://lily.brbb.dk">lily.brbb.dk</a>
+			<a href={DL_URL}>{DL_URL.replace(/^https?:\/\//, '')}</a>
+		</nav>
+	</div>
+</footer>

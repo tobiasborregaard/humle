@@ -1,0 +1,79 @@
+/* Starlight + Tailwind 4 with the humle brand (../docs/brand/brand.md): honey on lily's neutrals. */
+@layer base, starlight, theme, components, utilities;
+
+@import '@astrojs/starlight-tailwind';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme {
+	--font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	--color-accent-50: #fff8eb;
+	--color-accent-100: #fef0cf;
+	--color-accent-200: #fde09e;
+	--color-accent-300: #fbc962;
+	--color-accent-400: #f8b733;
+	--color-accent-500: #f2a516;
+	--color-accent-600: #d98b05;
+	--color-accent-700: #a35f00;
+	--color-accent-800: #874d04;
+	--color-accent-900: #6f3f08;
+	--color-accent-950: #2e1d05;
+	--color-gray-50: #f6f6f9;
+	--color-gray-100: #ececf3;
+	--color-gray-200: #dcdce6;
+	--color-gray-300: #c5c5d3;
+	--color-gray-400: #9393a8;
+	--color-gray-500: #6b6b7d;
+	--color-gray-600: #4f4f60;
+	--color-gray-700: #3f3f4e;
+	--color-gray-800: #272733;
+	--color-gray-900: #15151c;
+	--color-gray-950: #0d0d12;
+}
+
+/* Honey is light, so on dark the accent stays honey; on light, text uses deep honey (#a35f00, AA on white). */
+:root {
+	--sl-color-accent: #f2a516;
+	--sl-color-accent-high: #fde09e;
+	--sl-color-accent-low: #3a2607;
+	--sl-color-text-accent: #f8b733;
+	--sl-color-text-invert: #0d0d12;
+}
+:root[data-theme='light'] {
+	--sl-color-accent: #a35f00;
+	--sl-color-accent-high: #5c3500;
+	--sl-color-accent-low: #fdecc4;
+	--sl-color-text-accent: #a35f00;
+	--sl-color-text-invert: #ffffff;
+}
+
+/* Screenshots and videos in the docs */
+.sl-markdown-content figure.shot { margin: 1.25rem 0; }
+.sl-markdown-content figure.shot img,
+.sl-markdown-content figure.shot video {
+	display: block;
+	width: 100%;
+	height: auto;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.6rem;
+	box-shadow: 0 10px 30px -18px rgb(40 25 0 / 0.4);
+	background: var(--sl-color-gray-6);
+}
+.sl-markdown-content figure.shot figcaption {
+	margin-top: 0.4rem;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-3);
+}
+.sl-markdown-content kbd {
+	font-family: var(--sl-font-mono);
+	font-size: 0.8em;
+	padding: 0.1em 0.4em;
+	border: 1px solid var(--sl-color-gray-5);
+	border-bottom-width: 2px;
+	border-radius: 0.3em;
+	background: var(--sl-color-gray-6);
+}
+:focus-visible { outline: 2px solid var(--sl-color-accent); outline-offset: 2px; }
+/* Flags in the first column of a reference table stay on one line (tables scroll on phones). */
+.sl-markdown-content td:first-child > code { white-space: nowrap; }

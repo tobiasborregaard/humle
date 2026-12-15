@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- humle favicon: the mark simplified for 16-32 px (bolder strokes, no heart dot, solid wings). -->
+  <defs>
+    <linearGradient id="humle-fav" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="64" y2="64">
+      <stop offset="0" stop-color="#f9ad0f"/>
+      <stop offset="1" stop-color="#c97500"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#humle-fav)"/>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26.5 32 C17 32.5 7.5 27.5 7.5 19.5 C7.5 14.2 13 12.6 17.6 15.6 C22.4 18.8 25.6 24.6 26.5 32 Z" fill="#fff" fill-opacity=".8"/>
+    <path d="M37.5 32 C47 32.5 56.5 27.5 56.5 19.5 C56.5 14.2 51 12.6 46.4 15.6 C41.6 18.8 38.4 24.6 37.5 32 Z" fill="#fff" fill-opacity=".8"/>
+    <path d="M28.6 16.5 L23.4 12.4 L26.8 7.4 M35.4 16.5 L40.6 12.4 L37.2 7.4" stroke="#fff" stroke-width="4" fill="none"/>
+    <circle cx="32" cy="20.5" r="6" fill="#fff"/>
+    <ellipse cx="32" cy="40.5" rx="14" ry="15.5" fill="#fff"/>
+    <rect x="22" y="33" width="20" height="6" rx="3" fill="url(#humle-fav)"/>
+    <rect x="22" y="43" width="12" height="6" rx="3" fill="url(#humle-fav)"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+---
+// The "brbb" wordmark, as text so it scales and follows the theme. Used as "by brbb".
+const { class: cls = '' } = Astro.props as { class?: string };
+---
+<span class={`brbb-mark ${cls}`}>brbb</span>
+<style>
+	.brbb-mark { font-weight: 800; letter-spacing: -0.04em; white-space: nowrap; }
+</style>

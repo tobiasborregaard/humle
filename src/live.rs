@@ -1,10 +1,10 @@
-//! Live feed for the codegraph UI (../codegraph): after every ccp call, the
+//! Live feed for the codegraph UI (../codegraph): after every humle call, the
 //! project graph (codegraph's `{root, nodes, edges}` format) and a log of
-//! what was looked at or edited go to `~/.cache/ccp/live.json`.
+//! what was looked at or edited go to `~/.cache/humle/live.json`.
 //!
 //! The graph is rebuilt only when the source files change (fingerprint of
 //! paths, sizes and mtimes); otherwise only the activity log is appended.
-//! Set `CCP_LIVE=0` to turn it off.
+//! Set `HUMLE_LIVE=0` to turn it off.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -96,10 +96,16 @@ fn push(file: &Path, symbol: Option<&str>, edit: bool) {
     }
 }
 
-/// Who ran this command: `CCP_AGENT` when set (subagents name themselves),
+/// The agent name from `HUMLE_AGENT`, or the old `CCP_AGENT` (still read for
+/// one release).
+pub fn agent_env() -> Option<String> {
+    ["HUMLE_AGENT", "CCP_AGENT"].iter().find_map(|k| std::env::var(k).ok().filter(|a| !a.trim().is_empty()))
+}
+
+/// Who ran this command: `HUMLE_AGENT` when set (subagents name themselves),
 /// else the Claude Code session, else `you` (a person at a shell).
 pub fn agent() -> String {
-    if let Some(a) = std::env::var("CCP_AGENT").ok().filter(|a| !a.trim().is_empty()) {
+    if let Some(a) = agent_env() {
         return a.trim().chars().take(40).collect();
     }
     if let Some(name) = crate::hook::registered_name() {
@@ -112,7 +118,8 @@ pub fn agent() -> String {
 }
 
 /// The feed of one project: `projects/<root with / as _>.json` next to
-/// live.json, which always links to the most recently active project.
+/// live.json, which always links to the most recently active project (the
+/// view itself picks feeds by root, see `projects_json`).
 pub fn project_feed(root: &Path) -> Option<PathBuf> {
     let slug: String = root
         .display()
@@ -127,7 +134,13 @@ pub fn live_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CACHE_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?;
-    Some(base.join("ccp").join("live.json"))
+    let dir = base.join("humle");
+    // Moves the cache of ccp (this tool's old name) over, once.
+    let old = base.join("ccp");
+    if !dir.exists() && old.is_dir() {
+        let _ = std::fs::rename(&old, &dir);
+    }
+    Some(dir.join("live.json"))
 }
 
 /// The enclosing git repository, else a directory with a manifest.
@@ -148,17 +161,17 @@ fn now_ms() -> u128 {
 
 /// Writes the live file. Errors are ignored: this must never break a command.
 pub fn update(command: &str, args: &[String], printed: usize) {
-    if std::env::var("CCP_LIVE").is_ok_and(|v| v == "0") {
+    if std::env::var("HUMLE_LIVE").is_ok_and(|v| v == "0") {
         return;
     }
     let _ = try_update(command, args, printed);
 }
 
-/// `ccp watch`: records file and git changes every `interval` until killed.
+/// `humle watch`: records file and git changes every `interval` until killed.
 pub fn watch(interval: std::time::Duration) -> anyhow::Result<String> {
     let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
     let path = project_feed(&root).ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
-    eprintln!("ccp watch: {} -> {} (Ctrl-C to stop)", root.display(), path.display());
+    eprintln!("humle watch: {} -> {} (Ctrl-C to stop)", root.display(), path.display());
     loop {
         let _ = try_update("watch", &[], 0);
         std::thread::sleep(interval);
@@ -194,7 +207,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
     let root = project_root()?;
     let path = project_feed(&root)?;
     std::fs::create_dir_all(path.parent()?).ok()?;
-    // Several agents may run ccp at once: one writer per project at a time.
+    // Several agents may run humle at once: one writer per project at a time.
     let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
     lock.lock().ok()?;
     let files: Vec<PathBuf> = source_files(&root).into_iter().filter_map(|f| f.canonicalize().ok()).collect();
@@ -271,7 +284,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
         (Some(p), true) => (p["nodes"].clone(), p["edges"].clone()),
         _ => build_graph(&root, &files),
     };
-    // Agents that finished (`ccp agent --done`) or were pruned: name -> time.
+    // Agents that finished (`humle agent --done`) or were pruned: name -> time.
     // The view hides an agent until it acts again after that time.
     let mut done = prev.as_ref().and_then(|p| p["done"].as_object().cloned()).unwrap_or_default();
     if command == "agent" && args.iter().any(|a| a == "--done") {
@@ -303,6 +316,7 @@ fn try_update(command: &str, args: &[String], printed: usize) -> Option<()> {
         std::fs::copy(&path, &tmp_link).ok()?;
         std::fs::rename(&tmp_link, &live).ok()?;
     }
+    let _ = index_touch(&root, t);
     drop(lock);
     Some(())
 }
@@ -360,7 +374,7 @@ pub fn clear(all: bool) -> anyhow::Result<String> {
     let live = live_path().ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
     let feeds: Vec<PathBuf> = if all {
         std::fs::read_dir(live.parent().unwrap().join("projects"))
-            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect())
+            .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name().is_some_and(|n| n != "index.json")).collect())
             .unwrap_or_default()
     } else {
         let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
@@ -380,6 +394,83 @@ pub fn clear_current() -> Option<()> {
     clear_feed(&live_path()?.canonicalize().ok()?)
 }
 
+/// The main checkout of a git worktree, whose `.git` is a file pointing at
+/// `<main>/.git/worktrees/<name>` (with a `commondir` file), else `root`.
+/// The live view shows a repo's worktrees on its one graph.
+pub fn main_checkout(root: &Path) -> PathBuf {
+    let main = || -> Option<PathBuf> {
+        let text = std::fs::read_to_string(root.join(".git")).ok()?;
+        let gitdir = root.join(text.trim().strip_prefix("gitdir:")?.trim());
+        // submodules have a gitdir file too, but no commondir
+        let common = gitdir.join(std::fs::read_to_string(gitdir.join("commondir")).ok()?.trim()).canonicalize().ok()?;
+        (common.file_name()? == ".git").then(|| common.parent().map(Path::to_path_buf))?
+    };
+    // a worktree directory that is gone: Claude Code puts them in <repo>/.claude/worktrees/<name>
+    let by_path = || -> Option<PathBuf> {
+        let s = root.to_str()?;
+        let (repo, name) = s.rsplit_once("/.claude/worktrees/")?;
+        (!name.contains('/')).then(|| PathBuf::from(repo))
+    };
+    main().or_else(by_path).unwrap_or_else(|| root.to_path_buf())
+}
+
+fn index_path() -> Option<PathBuf> {
+    Some(live_path()?.parent()?.join("projects").join("index.json"))
+}
+
+/// Records in `projects/index.json` that `root` (and its repo) just changed.
+fn index_touch(root: &Path, t: u64) -> Option<()> {
+    let path = index_path()?;
+    let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
+    lock.lock().ok()?;
+    let mut index = read_index(&path);
+    index.insert(root.display().to_string(), json!({ "repo": main_checkout(root).display().to_string(), "updated": t }));
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(&index).ok()?).ok()?;
+    std::fs::rename(&tmp, &path).ok()?;
+    Some(())
+}
+
+/// root -> {repo, updated}. Without an index yet, built from the feeds.
+fn read_index(path: &Path) -> serde_json::Map<String, Value> {
+    if let Some(Value::Object(m)) = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+        return m;
+    }
+    let mut m = serde_json::Map::new();
+    let feeds = std::fs::read_dir(path.parent().unwrap_or(Path::new("."))).into_iter().flatten().flatten().map(|e| e.path());
+    for f in feeds.filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_name() != path.file_name()) {
+        let Some(doc) = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
+        if let Some(root) = doc["root"].as_str() {
+            let repo = main_checkout(Path::new(root)).display().to_string();
+            m.insert(root.to_string(), json!({ "repo": repo, "updated": doc["updated"] }));
+        }
+    }
+    m
+}
+
+/// Every project with a feed, for the live view's project picker:
+/// `[{root, repo, updated}]`, most recent first.
+pub fn projects_json() -> Option<Vec<u8>> {
+    let path = index_path()?;
+    let mut list: Vec<Value> = read_index(&path)
+        .into_iter()
+        .filter(|(root, _)| project_feed(Path::new(root)).is_some_and(|f| f.is_file()))
+        .map(|(root, v)| json!({ "root": root, "repo": v["repo"], "updated": v["updated"] }))
+        .collect();
+    list.sort_by_key(|v| std::cmp::Reverse(v["updated"].as_u64().unwrap_or(0)));
+    serde_json::to_vec(&list).ok()
+}
+
+/// The feed file of a project root named by the live view.
+pub fn feed_for(root: &str) -> Option<PathBuf> {
+    project_feed(Path::new(root)).filter(|f| f.is_file())
+}
+
+/// The view's "clear" button for one project root.
+pub fn clear_root(root: &str) -> Option<()> {
+    clear_feed(&feed_for(root)?)
+}
+
 fn clear_feed(path: &Path) -> Option<()> {
     let lock = std::fs::File::create(path.with_extension("lock")).ok()?;
     lock.lock().ok()?;
@@ -389,6 +480,7 @@ fn clear_feed(path: &Path) -> Option<()> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string(&doc).ok()?).ok()?;
     std::fs::rename(&tmp, path).ok()?;
+    let _ = doc["root"].as_str().map(|r| index_touch(Path::new(r), now_ms() as u64));
     Some(())
 }
 
@@ -420,10 +512,11 @@ fn prune_feed(path: &Path, idle_ms: u64) -> Option<Vec<String>> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, serde_json::to_string(&doc).ok()?).ok()?;
     std::fs::rename(&tmp, path).ok()?;
+    let _ = doc["root"].as_str().map(|r| index_touch(Path::new(r), now));
     Some(pruned)
 }
 
-/// `ccp agent --prune`: idle agents of this project leave the live view.
+/// `humle agent --prune`: idle agents of this project leave the live view.
 pub fn prune(idle_ms: u64) -> anyhow::Result<String> {
     let root = project_root().ok_or_else(|| anyhow::anyhow!("not inside a project (git repo or manifest)"))?;
     let path = project_feed(&root).ok_or_else(|| anyhow::anyhow!("no cache directory"))?;
@@ -434,6 +527,11 @@ pub fn prune(idle_ms: u64) -> anyhow::Result<String> {
 /// The live view's "clear idle" button: every agent not active right now.
 pub fn prune_current() -> Option<Vec<String>> {
     prune_feed(&live_path()?.canonicalize().ok()?, 60_000)
+}
+
+/// The view's "clear idle" button for one project root.
+pub fn prune_root(root: &str) -> Option<Vec<String>> {
+    prune_feed(&feed_for(root)?, 60_000)
 }
 
 #[cfg(test)]
@@ -457,5 +555,26 @@ mod tests {
         assert_eq!(s[1].2, "const API_KEY: …\nlet token = …\nlet n = 1;");
         // the common indent goes, nested indent stays
         assert_eq!(s[2].2, "if a {\n    b();\n}");
+    }
+
+    #[test]
+    fn worktrees_belong_to_their_main_checkout() {
+        let tmp = std::env::temp_dir().join(format!("humle-wt-{}", std::process::id()));
+        let main = tmp.join("repo");
+        let wt = tmp.join("wt");
+        let sub = tmp.join("sub");
+        std::fs::create_dir_all(main.join(".git/worktrees/wt")).unwrap();
+        std::fs::create_dir_all(main.join(".git/modules/sub")).unwrap();
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(main.join(".git/worktrees/wt/commondir"), "../..\n").unwrap();
+        std::fs::write(wt.join(".git"), format!("gitdir: {}\n", main.join(".git/worktrees/wt").display())).unwrap();
+        std::fs::write(sub.join(".git"), format!("gitdir: {}\n", main.join(".git/modules/sub").display())).unwrap();
+        let main_c = main.canonicalize().unwrap();
+        assert_eq!(main_checkout(&wt), main_c);
+        assert_eq!(main_checkout(&main_c), main_c);
+        assert_eq!(main_checkout(&sub), sub, "a submodule is its own project");
+        assert_eq!(main_checkout(Path::new("/gone/repo/.claude/worktrees/agent-1")), Path::new("/gone/repo"));
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

@@ -1,0 +1,546 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import Landing from '../layouts/Landing.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import BrbbMark from '../components/BrbbMark.astro';
+import { fetchProduct, fmtDate, fmtSize, platformLabel, DL_URL, PRODUCT_URL } from '../lib/releases';
+
+const INSTALL = 'curl -fsSL https://humle.brbb.dk/install.sh | sh';
+
+// Build-time fallback: the browser fetches the live list again, so a publish shows up without a rebuild.
+const product = await fetchProduct();
+const latest = product?.versions.find((v) => v.version === product.latest) ?? product?.versions[0] ?? null;
+
+const shots = import.meta.glob<{ default: ImageMetadata }>('../assets/screens/*.png', { eager: true });
+const live = shots['../assets/screens/live-view.png']?.default;
+
+const features = [
+	{
+		icon: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z"/><path d="M9 4v13.5M15 6.5V20"/>',
+		title: 'Map, outline, show',
+		text: '<code>humle map</code> lists every file with its definitions as one-line signatures and always fits in 400 lines. <code>outline</code> gives a file\'s symbols with line ranges, and <code>show</code> prints one definition whole.',
+	},
+	{
+		icon: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4M8.5 11h5M11 8.5v5"/>',
+		title: 'Refs, deps and overview',
+		text: '<code>refs</code> finds real uses from the syntax tree, never comments or strings. <code>deps</code> shows imports, importers and the hub files. <code>overview</code> gives git state, layout and config key names.',
+	},
+	{
+		icon: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+		title: 'Edits anchored by symbol',
+		text: '<code>humle edit</code> sends only the new lines, each anchored by a symbol and a short marker. Many edits across files go in one call, all or nothing, syntax-checked before anything is written.',
+	},
+	{
+		icon: '<path d="M12 3v4M12 17v4M4.2 7.5l3.4 2M16.4 14.5l3.4 2M4.2 16.5l3.4-2M16.4 9.5l3.4-2"/><circle cx="12" cy="12" r="3"/>',
+		title: 'The impact report',
+		text: 'Change a struct\'s fields or a function\'s parameters and the output lists the struct literals and call sites that no longer fit, test fixtures included. The follow-up fix needs no extra lookup.',
+	},
+	{
+		icon: '<path d="M4 12.5 9 17.5 20 6.5"/>',
+		title: 'Check in one line',
+		text: '<code>humle check</code> runs the checkers your project already has (cargo clippy, tsc, eslint, ruff, mypy and more) in parallel. Each finding is one line with its source line, errors first. A clean run is one line.',
+	},
+	{
+		icon: '<rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5M12 14.5v2.5"/>',
+		title: 'Secrets stay secret',
+		text: '<code>humle env</code> lists, checks, generates, copies and renames <code>.env</code> keys without ever printing a value. With the hooks on, <code>Read</code> and <code>Grep</code> refuse <code>.env</code> files outright.',
+	},
+	{
+		icon: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="9" cy="18" r="2.2"/><circle cx="19" cy="18" r="1.6"/><path d="m8 7 8 1M7 8l1.6 8M11 17.5l6.5.4M17.6 10l1.2 6.4"/>',
+		title: 'A live view of your agents',
+		text: 'Every call feeds a live graph of the project at <code>localhost:6001</code>: files read, edited and added, who touched them, the code just inserted, and the tokens saved.',
+	},
+	{
+		icon: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.2-5.5 5-5.5s5 2.5 5 5.5M13.5 15.2c.9-.8 2.1-1.2 3.5-1.2 2.5 0 4 2 4 4.5"/>',
+		title: 'Several agents, one picture',
+		text: '<code>humle agent</code> gives each subagent a name and a task, so the live view shows who works where, across git worktrees too, and drops them when they sign off.',
+	},
+	{
+		icon: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13l-1.5 2L9 17M15 13l1.5 2-1.5 2"/>',
+		title: 'Made for Claude Code',
+		text: 'A skill tells Claude when to reach for humle, and hooks keep it honest: a big whole-file <code>Read</code> is turned back once with a pointer to <code>outline</code> and <code>show</code>.',
+	},
+];
+
+const numbers = [
+	['what the whole project contains', '2.4 MB', '17 KB', 'humle map'],
+	['what is in a 217 KB file', '217 KB', '22 KB', 'humle outline'],
+	['one method', '217 KB', '2 KB', 'humle show Type::method'],
+	['every use of a type, in 10 files', 'grep + reads', '3 KB', 'humle refs Type'],
+	['whether it builds and lints clean', 'pages of clippy', '17 bytes', 'humle check'],
+];
+
+const languages = [
+	['Rust', ''],
+	['TypeScript', 'and TSX'],
+	['JavaScript', 'and JSX'],
+	['Python', ''],
+	['C', ''],
+	['C++', ''],
+	['Java', ''],
+	['C#', ''],
+	['Go', ''],
+	['PHP', ''],
+	['Ruby', ''],
+	['Zig', ''],
+];
+
+const platforms = [
+	['Linux', 'x86-64 and ARM64 (aarch64), static binaries'],
+	['macOS', 'Intel and Apple Silicon'],
+	['Windows', 'inside WSL, with the Linux binary'],
+];
+
+const flow = [
+	['humle overview', 'git state, languages, layout, config key names'],
+	['humle map src', 'every file with its definitions, one line each'],
+	['humle show Engine::run', 'one definition, docs and attributes included'],
+	['humle refs Engine', 'every real use, from the syntax tree'],
+	['humle check --changed', 'type checkers and linters, one line per finding'],
+];
+---
+
+<Landing
+	title="humle · Code understanding for Claude Code, in a fraction of the tokens"
+	description="humle is a small CLI that gives Claude Code maps, outlines, single definitions, references and one-line checks instead of whole files, and edits code by symbol name. Rust, TypeScript, Python, C, C++, Java and C#."
+>
+	<header class="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur dark:border-night-line/70 dark:bg-night/85">
+		<div class="wrap flex h-14 items-center gap-3">
+			<a href="/" class="flex items-center gap-2 font-bold text-ink no-underline hover:no-underline dark:text-moon" aria-label="humle home">
+				<img src="/logo/mark.svg" alt="" width="28" height="28" />
+				<span class="text-lg tracking-tight">humle</span>
+			</a>
+			<a href="https://brbb.dk" class="hidden text-xs text-mute no-underline hover:text-ink sm:inline dark:text-moon-mute dark:hover:text-moon">by <BrbbMark /></a>
+			<nav class="ml-auto flex items-center gap-1 text-sm sm:gap-2" aria-label="Main">
+				<a class="hidden rounded-md px-2 py-1 text-ink-2 no-underline hover:text-ink sm:inline dark:text-moon-2 dark:hover:text-moon" href="#features">Features</a>
+				<a class="hidden rounded-md px-2 py-1 text-ink-2 no-underline hover:text-ink md:inline dark:text-moon-2 dark:hover:text-moon" href="#languages">Languages</a>
+				<a class="hidden rounded-md px-2 py-1 text-ink-2 no-underline hover:text-ink sm:inline dark:text-moon-2 dark:hover:text-moon" href="#downloads">Downloads</a>
+				<a class="rounded-md px-2 py-1 text-ink-2 no-underline hover:text-ink dark:text-moon-2 dark:hover:text-moon" href="/docs/">Docs</a>
+				<a class="hidden rounded-md px-2 py-1 text-ink-2 no-underline hover:text-ink sm:inline dark:text-moon-2 dark:hover:text-moon" href="/support/">Support</a>
+				<button id="theme" type="button" class="ml-1 inline-flex size-9 items-center justify-center rounded-lg border border-line bg-white text-ink-2 hover:text-ink dark:border-night-line dark:bg-night-2 dark:text-moon-2" aria-label="Theme: auto">
+					<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g data-i="auto"><rect x="3" y="4" width="18" height="12" rx="2"></rect><path d="M8 20h8M12 16v4"></path></g><g data-i="light" hidden><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"></path></g><g data-i="dark" hidden><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></g></svg>
+				</button>
+			</nav>
+		</div>
+	</header>
+
+	<main id="main">
+		<!-- hero -->
+		<section class="relative overflow-hidden">
+			<div aria-hidden="true" class="pointer-events-none absolute inset-x-0 -top-40 -z-10 h-[34rem] bg-[radial-gradient(60%_50%_at_50%_30%,rgb(242_165_22/0.2),transparent_70%)] dark:bg-[radial-gradient(60%_50%_at_50%_30%,rgb(242_165_22/0.16),transparent_70%)]"></div>
+			<div class="wrap pt-14 pb-10 text-center sm:pt-20">
+				<img src="/logo/mark.svg" alt="" width="76" height="76" class="mx-auto drop-shadow-[0_10px_24px_rgb(224_138_0/0.4)]" />
+				<p class="mt-6"><span class="chip" data-latest-chip>{latest ? `Latest release v${latest.version}` : 'For Claude Code · Linux and macOS'}</span></p>
+				<h1 class="mx-auto mt-4 max-w-3xl text-4xl leading-[1.08] font-extrabold tracking-tight text-balance sm:text-6xl">
+					Visits every file, carries only <span class="bg-gradient-to-br from-[#e89a00] to-[#a35f00] bg-clip-text text-transparent dark:from-[#ffd166] dark:to-[#f2a516]">what matters</span>
+				</h1>
+				<p class="lead mx-auto mt-5 max-w-2xl text-pretty">
+					humle parses your code with tree-sitter and answers the questions a coding agent keeps asking: what is in this repo, where is this defined, who uses it, did my change break anything. It answers in compact, line-numbered text instead of whole files, so Claude Code spends a fraction of the tokens.
+				</p>
+
+				<div class="mx-auto mt-8 max-w-2xl text-left" id="install">
+					<div class="term">
+						<div class="term-bar"><i></i><i></i><i></i><span class="ml-2">Install on Linux, macOS or WSL</span></div>
+						<div class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+							<pre class="m-0 min-w-0 flex-1 overflow-x-auto font-mono text-[13.5px] leading-relaxed sm:text-[15px]"><span class="text-honey select-none" aria-hidden="true">$ </span><code id="install-cmd">{INSTALL}</code></pre>
+							<button type="button" class="btn btn-primary shrink-0" data-copy="install-cmd">
+								<svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"></path></svg>
+								<span>Copy</span>
+							</button>
+						</div>
+					</div>
+					<p class="mt-3 text-center text-sm text-mute dark:text-moon-mute">
+						The binary, the Claude Code skill and its hooks · SHA-256 verified · <a href="/install.sh">read the script</a> · <a href="/docs/getting-started/install/">other ways to install</a>
+					</p>
+				</div>
+
+				<div class="mt-7 flex flex-wrap justify-center gap-3">
+					<a class="btn btn-primary" href="/docs/getting-started/quick-start/">Quick start</a>
+					<a class="btn btn-ghost" href="/docs/guides/claude-code/">How it works with Claude Code</a>
+				</div>
+			</div>
+		</section>
+
+		<!-- before / after -->
+		<section id="tokens" class="py-14 sm:py-16">
+			<div class="wrap">
+				<p class="eyebrow">Fewer tokens</p>
+				<h2 class="h2 mt-2 max-w-3xl">Ask for one method, get one method</h2>
+				<p class="lead mt-3 max-w-3xl">
+					An agent that reads whole files to find one function pays for every line of them, and pays again when it re-reads after an edit. humle prints the definition you asked for, with its line range, docs and attributes, and nothing else.
+				</p>
+				<div class="mt-8 grid gap-4 lg:grid-cols-2">
+					<div class="term min-w-0">
+						<div class="term-bar flex-wrap"><i></i><i></i><i></i><span class="ml-2">Before: Read src/engine.rs</span><span class="ml-auto rounded bg-[#3a1d1d] px-2 py-0.5 font-mono text-[11px] text-[#ffb4b4]">217 KB · ~54k tokens</span></div>
+						<pre class="m-0 max-h-[19rem] overflow-hidden p-4 font-mono text-[12px] leading-relaxed text-moon-mute [mask-image:linear-gradient(to_bottom,#000_60%,transparent)]"><code>    1  use std::collections::{'{'}BTreeMap, HashMap{'}'};
+    2  use std::path::{'{'}Path, PathBuf{'}'};
+    3  use std::sync::Arc;
+    4  use anyhow::{'{'}Context, Result{'}'};
+   …
+  412  impl Engine {'{'}
+  413      pub fn new(cfg: Config) -&gt; Self {'{'}
+   …
+ 3064      /// Pull the workspace repo now.
+ 3065      pub async fn sync_workspace(&amp;self) …
+   …
+ 5980  {'}'}
+<span class="text-[#ffb4b4]">  5,980 lines in context to read 44 of them</span></code></pre>
+					</div>
+					<div class="term min-w-0">
+						<div class="term-bar flex-wrap"><i></i><i></i><i></i><span class="ml-2">After: humle show</span><span class="ml-auto rounded bg-[#3a2a08] px-2 py-0.5 font-mono text-[11px] text-honey">2 KB · ~500 tokens</span></div>
+						<pre class="m-0 overflow-x-auto p-4 font-mono text-[12px] leading-relaxed"><code><span class="text-honey select-none">$ </span>humle show engine.rs:Engine::sync_workspace
+<span class="text-moon-mute">== src/engine.rs:3064-3107 Engine::sync_workspace (method)</span>
+    <span class="text-moon-mute">/// Pull the workspace repo now (single-repo mode only). Pipelines</span>
+    <span class="text-moon-mute">/// are re-read from disk on every request, so new commits take</span>
+    <span class="text-moon-mute">/// effect immediately; cached analysis is dropped.</span>
+    <span class="text-[#f8b733]">pub async fn</span> sync_workspace(&amp;self) -&gt; Result&lt;WorkspaceInfo&gt; {'{'}
+        <span class="text-[#f8b733]">let</span> mode = self.st().repo.clone();
+        …
+    {'}'}</code></pre>
+					</div>
+				</div>
+				<div class="card mt-6 overflow-x-auto p-0">
+					<table class="w-full text-left text-sm">
+						<caption class="border-b border-line px-5 py-3 text-left text-xs text-mute dark:border-night-line dark:text-moon-mute">Measured on a real 2.4 MB, 68-file Rust and JavaScript project.</caption>
+						<thead class="text-xs tracking-wide text-mute uppercase dark:text-moon-mute">
+							<tr><th class="px-5 py-2.5 font-semibold">To learn…</th><th class="px-5 py-2.5 font-semibold">Reading files</th><th class="px-5 py-2.5 font-semibold">With humle</th></tr>
+						</thead>
+						<tbody>
+							{numbers.map(([what, before, after, cmd]) => (
+								<tr class="border-t border-line dark:border-night-line">
+									<td class="px-5 py-3">{what}</td>
+									<td class="px-5 py-3 text-mute dark:text-moon-mute">{before}</td>
+									<td class="px-5 py-3"><b class="whitespace-nowrap">{after}</b> <code class="ml-1 hidden rounded bg-bg px-1 text-xs sm:inline dark:bg-night-3">{cmd}</code></td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+				<p class="mt-4 text-sm text-ink-2 dark:text-moon-2">Less context also means fewer turns: an exact symbol and its line range answer the question directly, so the agent doesn't have to look around.</p>
+			</div>
+		</section>
+
+		<!-- features -->
+		<section id="features" class="border-y border-line bg-white py-16 sm:py-20 dark:border-night-line dark:bg-night-2/50">
+			<div class="wrap">
+				<p class="eyebrow">What you get</p>
+				<h2 class="h2 mt-2 max-w-2xl">Understand, change and check code without reading it all</h2>
+				<div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+					{
+						features.map((f) => (
+							<div class="card">
+								<span class="inline-flex size-10 items-center justify-center rounded-xl bg-honey-soft text-honey-text dark:bg-honey-soft-dark dark:text-honey-text-dark">
+									<svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={f.icon} />
+								</span>
+								<h3 class="mt-4 text-base font-semibold">{f.title}</h3>
+								<p class="mt-1.5 text-sm leading-relaxed text-ink-2 dark:text-moon-2 [&_code]:rounded [&_code]:bg-bg [&_code]:px-1 dark:[&_code]:bg-night-3" set:html={f.text} />
+							</div>
+						))
+					}
+				</div>
+			</div>
+		</section>
+
+		<!-- edit example -->
+		<section id="edit" class="py-16 sm:py-20">
+			<div class="wrap grid items-start gap-10 lg:grid-cols-2">
+				<div>
+					<p class="eyebrow">Change</p>
+					<h2 class="h2 mt-2">Send only the new lines</h2>
+					<p class="lead mt-4">
+						For an agent, output tokens are the expensive ones, and a classic edit repeats old code just to find its place. A <code>humle edit</code> script names a symbol and a short marker, then gives the new lines. A whole step's edits, across files, go in one call.
+					</p>
+					<ul class="mt-6 space-y-3 text-sm text-ink-2 dark:text-moon-2">
+						<li class="flex gap-2"><span class="text-honey" aria-hidden="true">●</span><span><b>All or nothing:</b> every edit is applied in memory and each file is syntax-checked before anything is written</span></li>
+						<li class="flex gap-2"><span class="text-honey" aria-hidden="true">●</span><span><b>Re-indented:</b> bodies are written at column 0 and fitted to where they land</span></li>
+						<li class="flex gap-2"><span class="text-honey" aria-hidden="true">●</span><span><b>Impact report:</b> struct literals and call sites that no longer fit are listed with their source line</span></li>
+						<li class="flex gap-2"><span class="text-honey" aria-hidden="true">●</span><span>Whole definitions: <code>humle replace Engine::run</code> and <code>humle insert --after Engine::run</code></span></li>
+					</ul>
+					<a class="btn btn-ghost mt-7" href="/docs/reference/edit/">The edit script</a>
+				</div>
+				<div class="term min-w-0">
+					<div class="term-bar"><i></i><i></i><i></i><span class="ml-2">bash</span></div>
+					<pre class="m-0 overflow-x-auto p-4 font-mono text-[12.5px] leading-relaxed sm:text-[13.5px]"><code><span class="text-honey select-none">$ </span>humle edit &lt;&lt;'EOF'
+<span class="text-[#f8b733]">@ model.rs:Status end</span>
+pub path: String,
+<span class="text-[#f8b733]">@ engine.rs:Engine::sync after</span> <span class="text-[#b4e0a0]">"let cfg ="</span>
+let retries = cfg.retries;
+<span class="text-[#f8b733]">@ Engine::sync sub</span> <span class="text-[#b4e0a0]">"timeout: 5" "timeout: 30"</span>
+<span class="text-[#f8b733]">@ Engine::sync delete</span> <span class="text-[#b4e0a0]">"dbg!("</span>
+EOF
+<span class="text-moon-mute">src/model.rs: 1 edit, +1 -0 (line 3)
+src/engine.rs: 3 edits, +2 -2 (lines 6-7)
+syntax ok</span>
+<span class="text-honey">may need updating: 1 struct literal of Status (fields +path)</span>
+  src/main.rs:5  let s = Status {'{'} name: "a".into() {'}'};</code></pre>
+				</div>
+			</div>
+		</section>
+
+		<!-- live view -->
+		<section id="live" class="border-y border-line bg-white py-16 sm:py-20 dark:border-night-line dark:bg-night-2/50">
+			<div class="wrap">
+				<p class="eyebrow">Live view</p>
+				<h2 class="h2 mt-2 max-w-3xl">Watch the bees work the garden</h2>
+				<p class="lead mt-3 max-w-3xl">
+					Every humle call, and every <code>Read</code>, <code>Edit</code> and <code>Write</code> once the hooks are in, feeds a live graph of the project at <code>http://localhost:6001</code>. It shows the files read, edited, changed and added, which agent touched them, commits, the code that was just inserted, and the tokens saved. The binary serves it itself, and nothing leaves your machine.
+				</p>
+				{live && (
+					<figure class="mt-8 overflow-hidden rounded-xl border border-night-line bg-night shadow-[0_30px_80px_-30px_rgb(40_25_0/0.5)]">
+						<div class="flex items-center gap-1.5 border-b border-night-line px-3 py-2" aria-hidden="true">
+							<i class="size-2.5 rounded-full bg-night-line"></i><i class="size-2.5 rounded-full bg-night-line"></i><i class="size-2.5 rounded-full bg-night-line"></i>
+							<span class="ml-3 truncate rounded bg-night-3 px-2 py-0.5 font-mono text-[11px] text-moon-mute">localhost:6001</span>
+						</div>
+						<Image src={live} alt="The live view: a graph of a Rust project's files, seven agents with their tasks, tokens saved (1.5M, 94% less) and a feed of recent calls" widths={[640, 960, 1440]} sizes="(min-width: 1152px) 1104px, 100vw" class="block h-auto w-full" />
+						<figcaption class="border-t border-night-line px-4 py-2.5 text-xs text-moon-mute">Seven agents at work on one repo: C, Java and C# support, the release pipeline and this website, at the same time.</figcaption>
+					</figure>
+				)}
+				<div class="mt-6 grid gap-4 md:grid-cols-3">
+					<div class="card text-sm"><h3 class="text-base font-semibold">Who works where</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2"><code>humle agent tester --task "regression tests"</code> names a subagent. Worktrees of a repo share its graph.</p></div>
+					<div class="card text-sm"><h3 class="text-base font-semibold">The code, as it lands</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2">Inserted lines pop up under their file for a few seconds, with line numbers. Secret-looking values are hidden.</p></div>
+					<div class="card text-sm"><h3 class="text-base font-semibold">Tokens saved</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2">Each call is compared with reading the files it answered for, so you see what the session did not spend.</p></div>
+				</div>
+				<a class="btn btn-ghost mt-6" href="/docs/guides/live-view/">More about the live view</a>
+			</div>
+		</section>
+
+		<!-- languages + platforms -->
+		<section id="languages" class="py-16 sm:py-20">
+			<div class="wrap grid gap-10 lg:grid-cols-2">
+				<div class="min-w-0">
+					<p class="eyebrow">Languages</p>
+					<h2 class="h2 mt-2">Eight languages, one set of commands</h2>
+					<p class="lead mt-4">Every language gets map, outline, show, refs, deps, syntax-checked edits and <code>check</code> with its usual tools. Files are walked in parallel and <code>.gitignore</code> is honoured.</p>
+					<ul class="mt-6 flex flex-wrap gap-2" aria-label="Supported languages">
+						{languages.map(([l, extra]) => <li class="chip gap-1.5 px-3 py-1 text-sm"><b class="text-ink dark:text-moon">{l}</b>{extra && <span class="text-mute dark:text-moon-mute">{extra}</span>}</li>)}
+					</ul>
+					<p class="mt-5 text-sm text-ink-2 dark:text-moon-2">Anything else falls back to grep and line ranges.</p>
+					<a class="btn btn-ghost mt-6" href="/docs/guides/languages/">What each language supports</a>
+				</div>
+				<div id="platforms" class="min-w-0">
+					<p class="eyebrow">Platforms</p>
+					<h2 class="h2 mt-2">One small binary</h2>
+					<p class="lead mt-4">humle is written in Rust and ships as a single binary with no runtime. The installer picks the right one for your machine.</p>
+					<ul class="mt-6 space-y-3 text-sm">
+						{platforms.map(([os, what]) => <li class="card flex flex-wrap gap-x-3 gap-y-1"><b class="w-20 text-honey-text dark:text-honey-text-dark">{os}</b><span>{what}</span></li>)}
+					</ul>
+					<p class="mt-4 text-sm text-ink-2 dark:text-moon-2">On Windows, install and run humle inside your WSL distribution, next to Claude Code. The live view opens in your Windows browser at <code>localhost:6001</code>.</p>
+				</div>
+			</div>
+		</section>
+
+		<!-- Claude Code -->
+		<section id="claude-code" class="border-y border-line bg-white py-16 sm:py-20 dark:border-night-line dark:bg-night-2/50">
+			<div class="wrap grid gap-10 lg:grid-cols-2">
+				<div class="min-w-0">
+					<p class="eyebrow">With Claude Code</p>
+					<h2 class="h2 mt-2">A skill to know when, hooks to keep it honest</h2>
+					<p class="lead mt-4">The installer puts a skill in <code>~/.claude/skills/humle</code> and adds hooks to <code>~/.claude/settings.json</code>, keeping a backup. Start a new Claude Code session and it uses humle by itself.</p>
+					<ol class="mt-6 space-y-4 text-sm">
+						<li class="card flex gap-3"><b class="text-honey-text dark:text-honey-text-dark">1</b><span><b>Session start:</b> launches the live view and reminds Claude to use humle.</span></li>
+						<li class="card flex gap-3"><b class="text-honey-text dark:text-honey-text-dark">2</b><span><b>Before Read and Grep:</b> refuses <code>.env</code> files. A whole-file <code>Read</code> of a source file over 300 lines is turned back once with a pointer to <code>humle outline</code> and <code>humle show</code>; a second try, or a read with offset and limit, goes through.</span></li>
+						<li class="card flex gap-3"><b class="text-honey-text dark:text-honey-text-dark">3</b><span><b>After Read, Edit and Write:</b> records the file in the live view.</span></li>
+					</ol>
+					<a class="btn btn-ghost mt-6" href="/docs/guides/claude-code/">Claude Code integration</a>
+				</div>
+				<div class="min-w-0">
+					<p class="eyebrow">Get started</p>
+					<h2 class="h2 mt-2">Five commands to know a repo</h2>
+					<div class="term mt-6">
+						<div class="term-bar"><i></i><i></i><i></i><span class="ml-2">bash</span></div>
+						<pre class="m-0 overflow-x-auto p-4 font-mono text-[12.5px] leading-[1.9] sm:text-[13.5px]"><code>{flow.map(([c, d]) => (<Fragment><span class="text-honey select-none">$ </span>{c}{'\n'}<span class="text-moon-mute">  # {d}</span>{'\n'}</Fragment>))}</code></pre>
+					</div>
+					<p class="mt-4 text-sm text-ink-2 dark:text-moon-2"><code>hml</code> is a short alias for <code>humle</code>. Tab completion knows your symbols: <code>source &lt;(COMPLETE=zsh humle)</code>.</p>
+				</div>
+			</div>
+		</section>
+
+		<!-- downloads -->
+		<section id="downloads" class="py-16 sm:py-20">
+			<div class="wrap">
+				<p class="eyebrow">Downloads</p>
+				<h2 class="h2 mt-2">Binaries for Linux and macOS</h2>
+				<p class="lead mt-3 max-w-3xl">
+					The installer picks the right one for you and also sets up the Claude Code skill and hooks. To install by hand, download the archive for your system, check its SHA-256 and put <code>humle</code> on your <code>PATH</code>.
+				</p>
+				<div id="dl" class="mt-8" data-api={PRODUCT_URL} data-dl={DL_URL} data-build={product ? JSON.stringify(product) : ''} aria-live="polite">
+					{
+						latest ? (
+							<div class="card overflow-x-auto p-0">
+								<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-5 py-4 dark:border-night-line">
+									<h3 class="text-lg font-semibold">humle {latest.version}</h3>
+									<span class="text-sm text-mute dark:text-moon-mute">{[fmtDate(latest.published_at), latest.commit && `commit ${latest.commit}`].filter(Boolean).join(' · ')}</span>
+								</div>
+								<table class="w-full text-left text-sm">
+									<thead class="text-xs tracking-wide text-mute uppercase dark:text-moon-mute">
+										<tr><th class="px-5 py-2.5 font-semibold">Platform</th><th class="px-5 py-2.5 font-semibold">File</th><th class="hidden px-5 py-2.5 font-semibold md:table-cell">SHA-256</th><th class="px-5 py-2.5 font-semibold">Size</th></tr>
+									</thead>
+									<tbody>
+										{latest.files.map((f) => (
+											<tr class="border-t border-line dark:border-night-line">
+												<td class="px-5 py-3 whitespace-nowrap">{platformLabel(f.os, f.arch)}</td>
+												<td class="px-5 py-3"><a href={f.url} class="font-mono break-all">{f.name}</a> · <a href={`${f.url}.sha256`} class="text-xs">.sha256</a></td>
+												<td class="hidden px-5 py-3 font-mono text-xs text-mute md:table-cell dark:text-moon-mute" title={f.sha256}>{f.sha256.slice(0, 16)}…</td>
+												<td class="px-5 py-3 whitespace-nowrap">{fmtSize(f.size)}</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+						) : (
+							<div class="card text-sm">
+								<p><b>The release list is loading.</b> If it doesn't appear, use the install script, which always fetches the latest version: <code>{INSTALL}</code></p>
+							</div>
+						)
+					}
+				</div>
+				<div class="mt-6 grid gap-4 md:grid-cols-2">
+					<div class="term min-w-0">
+						<div class="term-bar"><i></i><i></i><i></i><span class="ml-2">Manual install</span></div>
+						<pre class="m-0 overflow-x-auto p-4 font-mono text-[12.5px] leading-relaxed"><code id="manual-cmd"><span class="text-moon-mute"># V = the version above; O = linux or darwin; A = x86_64 or aarch64</span>
+V=<span data-latest-v>{latest?.version ?? '0.1.0'}</span>; O=linux; A=x86_64
+curl -fLO {DL_URL}/humle/$V/humle_${'{'}V{'}'}_${'{'}O{'}'}_${'{'}A{'}'}.tar.gz
+curl -fLO {DL_URL}/humle/$V/humle_${'{'}V{'}'}_${'{'}O{'}'}_${'{'}A{'}'}.tar.gz.sha256
+sha256sum -c humle_${'{'}V{'}'}_${'{'}O{'}'}_${'{'}A{'}'}.tar.gz.sha256
+tar -xzf humle_${'{'}V{'}'}_${'{'}O{'}'}_${'{'}A{'}'}.tar.gz
+install -m 755 humle ~/.local/bin/humle
+humle hook install      <span class="text-moon-mute"># Claude Code hooks</span></code></pre>
+					</div>
+					<div class="card text-sm leading-relaxed">
+						<h3 class="text-base font-semibold">Installer options</h3>
+						<ul class="mt-3 space-y-2 text-ink-2 dark:text-moon-2">
+							<li>A specific version: <code class="break-all">… | sh -s -- --version 0.1.0</code></li>
+							<li>Another directory: <code class="break-all">… | sh -s -- --dir ~/bin</code></li>
+							<li><b>Upgrade:</b> run the install command again.</li>
+							<li><b>Uninstall:</b> <code>humle hook uninstall</code>, then remove the binary and <code>~/.claude/skills/humle</code>.</li>
+							<li>On macOS, use <code>shasum -a 256 -c</code> instead of <code>sha256sum -c</code>.</li>
+						</ul>
+						<a class="mt-4 inline-block" href="/docs/getting-started/install/">Install guide</a>
+					</div>
+				</div>
+			</div>
+		</section>
+	</main>
+
+	<SiteFooter version={latest?.version} />
+</Landing>
+
+<script>
+	import { sanitize, fmtDate, fmtSize, platformLabel, PRODUCT, type Product } from '../lib/releases';
+
+	// ---- copy buttons
+	document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+		btn.addEventListener('click', async () => {
+			const text = document.getElementById(btn.dataset.copy!)?.textContent ?? '';
+			const label = btn.querySelector('span');
+			try {
+				await navigator.clipboard.writeText(text);
+				if (label) label.textContent = 'Copied';
+			} catch {
+				if (label) label.textContent = 'Select and copy';
+			}
+			setTimeout(() => label && (label.textContent = 'Copy'), 1800);
+		});
+	});
+
+	// ---- theme toggle: auto → light → dark, stored like Starlight's picker
+	const btn = document.getElementById('theme')!;
+	const order = ['auto', 'light', 'dark'] as const;
+	const read = () => { try { return localStorage.getItem('starlight-theme') || 'auto'; } catch { return 'auto'; } };
+	const apply = (t: string) => {
+		const dark = t === 'auto' ? !matchMedia('(prefers-color-scheme: light)').matches : t === 'dark';
+		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+		btn.setAttribute('aria-label', `Theme: ${t} (click to change)`);
+		btn.title = `Theme: ${t}`;
+		btn.querySelectorAll<SVGGElement>('[data-i]').forEach((g) => g.toggleAttribute('hidden', g.dataset.i !== t));
+	};
+	apply(read());
+	btn.addEventListener('click', () => {
+		const next = order[(order.indexOf(read() as (typeof order)[number]) + 1) % order.length];
+		try { localStorage.setItem('starlight-theme', next === 'auto' ? '' : next); } catch {}
+		apply(next);
+	});
+	matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => apply(read()));
+
+	// ---- downloads: live list from dl.brbb.dk (build-time data is the fallback)
+	const root = document.getElementById('dl')!;
+	const el = (tag: string, cls = '', text?: string) => {
+		const e = document.createElement(tag);
+		if (cls) e.className = cls;
+		if (text !== undefined) e.textContent = text;
+		return e;
+	};
+	const link = (href: string, text: string, cls = '') => {
+		const a = el('a', cls, text) as HTMLAnchorElement;
+		a.href = href;
+		return a;
+	};
+	function render(p: Product) {
+		const latest = p.versions.find((v) => v.version === p.latest) ?? p.versions[0];
+		if (!latest) return;
+		document.querySelectorAll('[data-latest-chip]').forEach((x) => (x.textContent = `Latest release v${latest.version}`));
+		document.querySelectorAll('[data-latest-footer]').forEach((x) => (x.textContent = ` ${latest.version}`));
+		document.querySelectorAll('[data-latest-v]').forEach((x) => (x.textContent = latest.version));
+		const card = el('div', 'card overflow-x-auto p-0');
+		const head = el('div', 'flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-line px-5 py-4 dark:border-night-line');
+		head.append(el('h3', 'text-lg font-semibold', `humle ${latest.version}`));
+		head.append(el('span', 'text-sm text-mute dark:text-moon-mute', [fmtDate(latest.published_at), latest.commit && `commit ${latest.commit}`].filter(Boolean).join(' · ')));
+		const sums = `${root.dataset.dl}/${PRODUCT}/${latest.version}/SHA256SUMS`;
+		head.append(link(sums, 'SHA256SUMS', 'ml-auto text-sm'));
+		card.append(head);
+		const table = el('table', 'w-full text-left text-sm');
+		const thead = el('thead', 'text-xs tracking-wide text-mute uppercase dark:text-moon-mute');
+		const hr = el('tr');
+		[['Platform', ''], ['File', ''], ['SHA-256', 'hidden md:table-cell'], ['Size', '']].forEach(([t, c]) => hr.append(el('th', `px-5 py-2.5 font-semibold ${c}`, t)));
+		thead.append(hr);
+		const tbody = el('tbody');
+		for (const f of latest.files) {
+			const tr = el('tr', 'border-t border-line dark:border-night-line');
+			tr.append(el('td', 'px-5 py-3 whitespace-nowrap', platformLabel(f.os, f.arch)));
+			const td = el('td', 'px-5 py-3');
+			td.append(link(f.url, f.name, 'font-mono break-all'), document.createTextNode(' · '), link(`${f.url}.sha256`, '.sha256', 'text-xs'));
+			tr.append(td);
+			const sha = el('td', 'hidden px-5 py-3 font-mono text-xs text-mute md:table-cell dark:text-moon-mute', f.sha256 ? `${f.sha256.slice(0, 16)}…` : '');
+			sha.title = f.sha256;
+			tr.append(sha, el('td', 'px-5 py-3 whitespace-nowrap', fmtSize(f.size)));
+			tbody.append(tr);
+		}
+		if (!latest.files.length) {
+			const tr = el('tr');
+			tr.append(el('td', 'px-5 py-3 text-mute', 'No files listed for this version.'));
+			tbody.append(tr);
+		}
+		table.append(thead, tbody);
+		card.append(table);
+		const older = p.versions.filter((v) => v !== latest);
+		const nodes: Node[] = [card];
+		if (older.length) {
+			const det = el('details', 'mt-4 text-sm');
+			det.append(el('summary', 'cursor-pointer font-semibold', `Older versions (${older.length})`));
+			const ul = el('ul', 'mt-3 space-y-2');
+			for (const v of older) {
+				const li = el('li');
+				li.append(el('b', '', v.version), document.createTextNode(fmtDate(v.published_at) ? ` · ${fmtDate(v.published_at)} · ` : ' · '));
+				v.files.forEach((f, i) => { if (i) li.append(document.createTextNode(', ')); li.append(link(f.url, `${f.os} ${f.arch}`.trim() || f.name, 'font-mono')); });
+				ul.append(li);
+			}
+			det.append(ul);
+			nodes.push(det);
+		}
+		root.replaceChildren(...nodes);
+	}
+	function fail() {
+		const card = el('div', 'card text-sm');
+		const p = el('p');
+		p.append(el('b', '', "No release is listed yet, or the list couldn't be loaded. "), document.createTextNode('The install script always fetches the latest version: '), el('code', '', 'curl -fsSL https://humle.brbb.dk/install.sh | sh'));
+		card.append(p);
+		root.replaceChildren(card);
+	}
+	let fromBuild: Product | null = null;
+	try { fromBuild = root.dataset.build ? sanitize(JSON.parse(root.dataset.build)) : null; } catch { fromBuild = null; }
+	fetch(root.dataset.api!, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000) })
+		.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+		.then((j) => { const p = sanitize(j); if (p) render(p); else if (!fromBuild) fail(); })
+		.catch(() => { if (!fromBuild) fail(); });
+</script>

@@ -1,4 +1,6 @@
 mod check;
+mod csharp;
+mod golang;
 mod edit;
 mod env;
 mod hook;
@@ -7,11 +9,14 @@ mod imports;
 mod lang;
 mod live;
 mod overview;
+mod php;
+mod ruby;
 mod script;
 mod symbols;
 mod target;
 mod ui;
 mod walk;
+mod zig;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -26,9 +31,9 @@ use symbols::{Symbol, collapse, truncate};
 use walk::{display, source_files};
 
 /// Token-efficient code understanding for Claude Code.
-/// Languages: Rust, TypeScript/JavaScript, Python. Honours .gitignore.
+/// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig. Honours .gitignore.
 #[derive(Parser)]
-#[command(name = "ccp", version)]
+#[command(name = "humle", version)]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,
@@ -115,7 +120,7 @@ enum Cmd {
         #[command(subcommand)]
         cmd: Option<EnvCmd>,
     },
-    /// Replace a symbol (as `ccp show` prints it, docs included) or a line
+    /// Replace a symbol (as `humle show` prints it, docs included) or a line
     /// range `file:A-B` with code read from stdin. Refuses syntax-breaking edits.
     Replace {
         /// `Name`, `Type::method`, `file:line`, or `file:A-B`
@@ -155,7 +160,7 @@ enum Cmd {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Keep the codegraph live feed (~/.cache/ccp/live.json) updated with file
+    /// Keep the codegraph live feed (~/.cache/humle/live.json) updated with file
     /// changes and commits, whoever makes them. Runs until stopped.
     Watch {
         /// Seconds between scans.
@@ -163,7 +168,7 @@ enum Cmd {
         interval: f64,
     },
     /// Name the work of this Claude session (or shell) in the live view, e.g.
-    /// `ccp agent auth-review --task "check token refresh"`. No name: print it.
+    /// `humle agent auth-review --task "check token refresh"`. No name: print it.
     Agent {
         name: Option<String>,
         /// What this agent is doing, shown in the live view.
@@ -185,9 +190,9 @@ enum Cmd {
     Check {
         /// Only findings under these files or directories.
         paths: Vec<PathBuf>,
-        /// Only these tools (tsc, eslint, cargo, ruff, mypy); repeatable.
+        /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, go, php, phpstan, ruby, rubocop, ...); repeatable.
         #[arg(long = "tool")]
-        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy"])]
+        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go", "php", "phpstan", "ruby", "rubocop", "zig"])]
         tools: Vec<String>,
         /// Only findings in files changed since HEAD (plus untracked); errors elsewhere are still shown, since the change likely caused them.
         #[arg(long)]
@@ -206,7 +211,7 @@ enum Cmd {
     },
     /// Serve the live view (built codegraph UI + feed) on localhost.
     Ui {
-        /// Port (default 6001, or $CCP_UI_PORT; browsers refuse 6000).
+        /// Port (default 6001, or $HUMLE_UI_PORT; browsers refuse 6000).
         #[arg(long)]
         port: Option<u16>,
         /// Start it in the background unless something already listens there.
@@ -216,6 +221,15 @@ enum Cmd {
     /// Claude Code hooks: session-start, pre-tool, post-tool, or install /
     /// uninstall them in ~/.claude/settings.json.
     Hook { event: String },
+    /// Install (or update) the Claude Code skill (SKILL.md, embedded in this
+    /// binary) and the hooks; `--no-hooks` skips the hooks, `--uninstall`
+    /// removes both.
+    Setup {
+        #[arg(long)]
+        no_hooks: bool,
+        #[arg(long, conflicts_with = "no_hooks")]
+        uninstall: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -260,8 +274,13 @@ enum EnvCmd {
 }
 
 fn main() {
-    // Shell completion: `source <(COMPLETE=zsh ccp)` (bash, fish, ...).
+    // Shell completion: `source <(COMPLETE=zsh humle)` (bash, fish, ...).
     clap_complete::CompleteEnv::with_factory(<Cli as clap::CommandFactory>::command).complete();
+    // `ccp` (the old name) still works for one release; hooks stay silent.
+    let invoked = std::env::args_os().next().map(PathBuf::from);
+    if invoked.as_deref().and_then(Path::file_stem).is_some_and(|s| s == "ccp") && std::env::args().nth(1).as_deref() != Some("hook") {
+        eprintln!("ccp is now humle (short: hml); the ccp name goes away in the next release.");
+    }
     let cli = Cli::parse();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let name = args.first().cloned().unwrap_or_default();
@@ -289,6 +308,7 @@ fn main() {
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
         Cmd::Clear { all } => live::clear(all),
+        Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
             let port = port.unwrap_or_else(ui::port);
@@ -298,20 +318,20 @@ fn main() {
             Ok(out) => Ok(out),
             // A failing hook must not get in Claude's way.
             Err(e) if !matches!(event.as_str(), "install" | "uninstall") => {
-                eprintln!("ccp hook: {e:#}");
+                eprintln!("humle hook: {e:#}");
                 Ok(String::new())
             }
             Err(e) => Err(e),
         },
     };
     match result {
-        // A closed pipe (`ccp ... | head`) is not an error.
+        // A closed pipe (`humle ... | head`) is not an error.
         Ok(out) => {
             use std::io::Write;
             let _ = std::io::stdout().lock().write_all(out.as_bytes());
             let _ = std::io::stdout().flush();
-            // not activity: plumbing, pruning, and `ccp agent` asking for the name
-            let quiet = matches!(name.as_str(), "hook" | "ui" | "watch" | "clear")
+            // not activity: plumbing, pruning, and `humle agent` asking for the name
+            let quiet = matches!(name.as_str(), "hook" | "ui" | "watch" | "clear" | "setup")
                 || args.iter().any(|a| a == "--prune")
                 || (name == "agent" && args.len() == 1);
             if !quiet {
@@ -319,7 +339,7 @@ fn main() {
             }
         }
         Err(e) => {
-            eprintln!("ccp: {e:#}");
+            eprintln!("humle: {e:#}");
             std::process::exit(1);
         }
     }
@@ -662,13 +682,13 @@ fn each(items: &[String], f: impl Fn(&str) -> anyhow::Result<String>) -> anyhow:
         match f(item) {
             Ok(o) => out.push_str(&o),
             Err(e) => {
-                let _ = writeln!(out, "ccp: {e:#}");
+                let _ = writeln!(out, "humle: {e:#}");
                 failed.push(format!("{e:#}"));
             }
         }
     }
     if failed.len() == items.len() {
-        bail!("{}", failed.join("\nccp: "));
+        bail!("{}", failed.join("\nhumle: "));
     }
     Ok(out)
 }
@@ -699,12 +719,12 @@ fn show(query: &str, within: &Path, all: bool) -> anyhow::Result<String> {
         if as_path.is_dir() {
             out = format!("{query} is a directory; outline of its files:\n{out}");
         }
-        return Ok(if all { out } else { cap_lines(out, SHOW_LINES, "--all, or ccp outline on fewer files") });
+        return Ok(if all { out } else { cap_lines(out, SHOW_LINES, "--all, or humle outline on fewer files") });
     }
     let hits = target::resolve(query, within)?;
     if hits.is_empty() {
         let last = query.rsplit([':', '.']).next().unwrap_or(query);
-        bail!("no definition of `{query}` under {} (try `ccp refs {last}`)", within.display());
+        bail!("no definition of `{query}` under {} (try `humle refs {last}`)", within.display());
     }
     let mut out = String::new();
     if hits.len() > 3 && !all {
@@ -764,6 +784,9 @@ const IDENT_KINDS: &[&str] = &[
     "shorthand_property_identifier_pattern",
     "private_property_identifier",
     "primitive_type",
+    "namespace_identifier",
+    "name",
+    "constant",
 ];
 
 /// `named`: start the header with the name (when several are asked for).
@@ -845,7 +868,8 @@ fn refs(name: &str, within: &Path, limit: usize, named: bool) -> anyhow::Result<
 
 fn collect_def_lines(syms: &[Symbol], name: &str, out: &mut Vec<usize>) {
     for s in syms {
-        if s.name == name {
+        // C++ `Foo::bar` defined outside its class
+        if s.name == name || s.name.rsplit("::").next() == Some(name) {
             out.push(s.name_line);
         }
         collect_def_lines(&s.children, name, out);
@@ -943,6 +967,9 @@ fn deps(file: Option<&Path>, root: &Path, with_symbols: bool) -> anyhow::Result<
 /// A string every importer of `file` must contain, if there is a cheap one.
 fn prefilter_key(file: &Path) -> Option<String> {
     let stem = file.file_stem()?.to_str()?;
+    if file.extension().is_some_and(|e| e == "cs" || e == "go" || e == "php" || e == "zon") {
+        return None; // importers name types (C#, PHP) or package directories (Go), or a Zig manifest
+    }
     let stem = stem.strip_suffix(".d").unwrap_or(stem);
     match stem {
         "lib" | "main" => None,
