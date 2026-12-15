@@ -26,6 +26,7 @@ pub struct Project {
     crates: HashMap<String, PathBuf>,
     cs: crate::csharp::NsIndex,
     go: crate::golang::GoIndex,
+    php: crate::php::PhpIndex,
 }
 
 impl Project {
@@ -49,7 +50,8 @@ impl Project {
         }
         let cs = crate::csharp::NsIndex::build(&files);
         let go = crate::golang::GoIndex::build(&files);
-        Project { root, files, crates, cs, go }
+        let php = crate::php::PhpIndex::build(&root, &files);
+        Project { root, files, crates, cs, go, php }
     }
 
     fn known(&self, p: &Path) -> Option<PathBuf> {
@@ -71,6 +73,7 @@ impl Project {
             Lang::CSharp => crate::csharp::deps(&self.cs, file),
             Lang::Java => self.java_deps(file),
             Lang::Go => crate::golang::deps(&self.go, file),
+            Lang::Php => crate::php::deps(&self.php, file),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();

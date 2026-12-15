@@ -40,6 +40,7 @@ pub fn extract(file: &Parsed) -> Vec<Symbol> {
         Lang::CSharp => crate::csharp::items(file, root, &mut out),
         Lang::Java => java_members(file, root, false, &mut out),
         Lang::Go => crate::golang::items(file, root, &mut out),
+        Lang::Php => crate::php::items(file, root, &mut out),
     }
     out
 }

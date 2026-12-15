@@ -15,6 +15,7 @@ pub enum Lang {
     CSharp,
     Java,
     Go,
+    Php,
 }
 
 impl Lang {
@@ -30,6 +31,7 @@ impl Lang {
             "cs" => Lang::CSharp,
             "java" => Lang::Java,
             "go" => Lang::Go,
+            "php" => Lang::Php,
             _ => return None,
         })
     }
@@ -45,6 +47,7 @@ impl Lang {
             Lang::CSharp => tree_sitter_c_sharp::LANGUAGE.into(),
             Lang::Java => tree_sitter_java::LANGUAGE.into(),
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
+            Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
         }
     }
 

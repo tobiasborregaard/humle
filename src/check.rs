@@ -16,6 +16,7 @@ use crate::walk::display;
 
 mod cc;
 mod go;
+mod php;
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Diag {
@@ -177,7 +178,7 @@ fn s(n: usize) -> &'static str {
 
 fn project_root() -> PathBuf {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-    let markers = ["package.json", "Cargo.toml", "pyproject.toml", "setup.cfg", "requirements.txt", "go.mod"];
+    let markers = ["package.json", "Cargo.toml", "pyproject.toml", "setup.cfg", "requirements.txt", "go.mod", "composer.json"];
     let mut dir = cwd.as_path();
     loop {
         if markers.iter().any(|m| dir.join(m).is_file()) || crate::csharp::build_target(dir).is_some() {
@@ -283,6 +284,7 @@ fn detect(root: &Path) -> Vec<Tool> {
     if let Some(t) = java_tool(root) {
         tools.push(t);
     }
+    tools.extend(php::tools(root));
     tools.extend(cc::tools(root));
     tools.extend(go::tools(root));
     tools

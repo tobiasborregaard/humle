@@ -957,3 +957,79 @@ fn go_edits_and_impact() {
     let (_, out, _) = run_in(&dir, &["show", "Twice"], "", &[]);
     assert!(out.contains("func Twice(a int) int"), "{out}");
 }
+
+#[test]
+fn php_map_outline_show_and_refs() {
+    let out = humle(&["map", "php"]);
+    has(&out, "  5 namespace App\\Models");
+    has(&out, "  10 final class User implements HasName");
+    has(&out, "    20 public function __construct(public readonly int $id, private string $name, public Status $status = Status::Active)");
+    has(&out, "  5 trait Greets");
+    has(&out, "  5 enum Status: string");
+    has(&out, "  4 function format_user(string $name, int $id = 0): string");
+    assert!(!out.contains("$email"), "properties stay out of the map:\n{out}");
+    assert!(!humle(&["map", "--pub", "php"]).contains("function check"));
+
+    let out = humle(&["outline", "php/src/Models/User.php"]);
+    has(&out, "  10-43 final class User implements HasName");
+    has(&out, "    // A registered user.");
+    has(&out, "    14 public const ROLE_ADMIN = 'admin'");
+    has(&out, "    15 private const API_SECRET = …");
+    has(&out, "    18 protected ?string $email = null");
+    has(&out, "    21 public readonly int $id");
+    has(&out, "      // The display name.");
+    let out = humle(&["outline", "php/src/Models/Status.php"]);
+    has(&out, "    7 case Active = 'active'");
+
+    let out = humle(&["show", "User::rename", "User.id", "format_user", "--in", "php"]);
+    assert!(out.contains("== php/src/Models/User.php:34-37 User::rename (method)\n    public function rename(string $name, bool $notify = false): void\n"), "{out}");
+    assert!(out.contains("User::id (field)\n        public readonly int $id"), "{out}");
+    assert!(out.contains("php/src/helpers.php:3-7 format_user (fn)\n/** Format a user for display. */"), "{out}");
+
+    let out = humle(&["refs", "Status", "--in", "php"]);
+    has(&out, "  5 def: enum Status: string");
+    has(&out, "  25: $user->status = Status::Banned;");
+}
+
+#[test]
+fn php_deps_psr4_requires_and_composer_overview() {
+    let out = humle(&["deps", "--root", "php"]);
+    has(&out, "  index.php -> src/Services/UserService.php, src/helpers.php");
+    has(&out, "  src/Models/User.php -> src/Models/Greets.php, src/Models/HasName.php, src/Models/Status.php");
+    has(&out, "  src/Services/UserService.php -> src/Models/HasName.php, src/Models/Status.php, src/Models/User.php, src/helpers.php");
+    let out = humle(&["deps", "php/src/helpers.php"]);
+    has(&out, "  php/index.php {format_user}");
+
+    let dir = scratch("php-overview");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/php/composer.json"), dir.join("composer.json")).unwrap();
+    let (ok, out, err) = run_in(&dir, &["overview"], "", &[]);
+    assert!(ok, "{err}");
+    has(&out, "  composer.json: acme/users [project] (php ^8.1)");
+    has(&out, "    require (1): monolog/monolog@3.0");
+    has(&out, "    autoload psr-4: App\\ -> src/");
+}
+
+#[test]
+fn php_edits_and_impact() {
+    let dir = scratch("php");
+    let lib = "<?php\n\nnamespace App;\n\nclass Point\n{\n    public function __construct(public int $x, public int $y) {}\n\n    public function move(int $dx): void\n    {\n        $this->x += $dx;\n    }\n}\n\nfunction total(int $a, int $b): int\n{\n    return $a + $b;\n}\n";
+    let main = "<?php\n\nuse App\\Point;\nuse function App\\total;\n\n$p = new Point(1, 2);\n$p->move(3);\necho total($p->x, $p->y);\n";
+    std::fs::write(dir.join("Lib.php"), lib).unwrap();
+    std::fs::write(dir.join("main.php"), main).unwrap();
+
+    let script = "@ Point::move end\n$this->y += 1;\n@ Point::__construct sub \"public int $y\" \"public int $y, public int $z\"\n@ total sub \"int $b\" \"int $b, int $c = 0\"\n@ Point::move sub \"int $dx\" \"int $dx, int $dy\"\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("1 call of Point::constructor ((x, y) -> (x, y, z))") && out.contains("main.php:6"), "{out}");
+    assert!(out.contains("1 call of Point::move ((dx) -> (dx, dy))") && out.contains("main.php:7"), "{out}");
+    assert!(!out.contains("total"), "a defaulted parameter breaks no call:\n{out}");
+    let lib = std::fs::read_to_string(dir.join("Lib.php")).unwrap();
+    assert!(lib.contains("        $this->x += $dx;\n        $this->y += 1;\n    }"), "{lib}");
+
+    let (ok, _, err) = run_in(&dir, &["replace", "total"], "function total(int $a {", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+    let twice = "function twice(int $a): int\n{\n    return total($a, $a);\n}\n";
+    let (ok, _, err) = run_in(&dir, &["insert", "--after", "total"], twice, &[]);
+    assert!(ok, "{err}");
+    assert!(std::fs::read_to_string(dir.join("Lib.php")).unwrap().ends_with("}\n\nfunction twice(int $a): int\n{\n    return total($a, $a);\n}\n"));
+}
