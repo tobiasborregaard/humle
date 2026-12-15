@@ -75,6 +75,7 @@ impl Project {
             Lang::Go => crate::golang::deps(&self.go, file),
             Lang::Php => crate::php::deps(&self.php, file),
             Lang::Ruby => crate::ruby::deps(&self.root, &self.files, file),
+            Lang::Zig => crate::zig::deps(file, |p| self.known(p)),
         };
         // Merge by target, keep first-seen order of symbols.
         let mut merged: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();

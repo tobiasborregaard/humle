@@ -16,6 +16,7 @@ mod symbols;
 mod target;
 mod ui;
 mod walk;
+mod zig;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -30,7 +31,7 @@ use symbols::{Symbol, collapse, truncate};
 use walk::{display, source_files};
 
 /// Token-efficient code understanding for Claude Code.
-/// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby. Honours .gitignore.
+/// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig. Honours .gitignore.
 #[derive(Parser)]
 #[command(name = "humle", version)]
 struct Cli {
@@ -191,7 +192,7 @@ enum Cmd {
         paths: Vec<PathBuf>,
         /// Only these tools (tsc, eslint, cargo, ruff, mypy, dotnet, go, php, phpstan, ruby, rubocop, ...); repeatable.
         #[arg(long = "tool")]
-        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go", "php", "phpstan", "ruby", "rubocop"])]
+        #[arg(value_parser = ["tsc", "eslint", "cargo", "ruff", "mypy", "pyright", "gradle", "maven", "javac", "clang-tidy", "clang", "gcc", "dotnet", "go", "php", "phpstan", "ruby", "rubocop", "zig"])]
         tools: Vec<String>,
         /// Only findings in files changed since HEAD (plus untracked); errors elsewhere are still shown, since the change likely caused them.
         #[arg(long)]
@@ -966,8 +967,8 @@ fn deps(file: Option<&Path>, root: &Path, with_symbols: bool) -> anyhow::Result<
 /// A string every importer of `file` must contain, if there is a cheap one.
 fn prefilter_key(file: &Path) -> Option<String> {
     let stem = file.file_stem()?.to_str()?;
-    if file.extension().is_some_and(|e| e == "cs" || e == "go" || e == "php") {
-        return None; // importers name types (C#, PHP) or package directories (Go)
+    if file.extension().is_some_and(|e| e == "cs" || e == "go" || e == "php" || e == "zon") {
+        return None; // importers name types (C#, PHP) or package directories (Go), or a Zig manifest
     }
     let stem = stem.strip_suffix(".d").unwrap_or(stem);
     match stem {

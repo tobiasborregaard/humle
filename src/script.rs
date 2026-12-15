@@ -474,7 +474,7 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
         let (at, ind) = crate::ruby::body_edge(file, def, end, unit)?;
         return Ok(vec![(at, at, reindent(body, &ind))]);
     }
-    let b = find_body(def, 3).context("has no body; use after/before \"marker\" instead")?;
+    let b = find_body(def, file.lang, 3).context("has no body; use after/before \"marker\" instead")?;
     let def_indent = indent_of(&src[line_start(src, def.start_byte())..]).to_string();
     let mut cur = b.walk();
     let members: Vec<Node> = b.named_children(&mut cur).collect();
@@ -487,7 +487,8 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
     };
     let line_indent = |n: Node| indent_of(&src[row_start(n.start_position().row)..]).to_string();
 
-    if file.lang == Lang::Python || !src[b.byte_range()].starts_with('{') {
+    let open = if file.lang == Lang::Zig { crate::zig::open_brace(b) } else { None }.unwrap_or(b.start_byte());
+    if file.lang == Lang::Python || !src[open..b.end_byte()].starts_with('{') {
         if file.lang != Lang::Python || b.kind() != "block" {
             bail!("body is not a block; use after/before \"marker\" instead");
         }
@@ -503,7 +504,6 @@ fn body_edge(file: &Parsed, s: &Symbol, end: bool, unit: &str, body: &[String]) 
         return Ok(vec![(at, at, reindent(body, &ind))]);
     }
 
-    let open = b.start_byte();
     let close = b.end_byte() - 1;
     let open_row = b.start_position().row;
     let close_row = b.end_position().row;
@@ -571,18 +571,22 @@ fn def_node<'t>(root: Node<'t>, s: &Symbol) -> Option<Node<'t>> {
     best
 }
 
-fn find_body(n: Node, depth: u8) -> Option<Node> {
+fn find_body(n: Node, lang: Lang, depth: u8) -> Option<Node> {
     if let Some(b) = n.child_by_field_name("body") {
         return Some(b);
     }
-    if n.kind() == "struct_type" {
+    if lang == Lang::Go && n.kind() == "struct_type" {
         return n.named_child(0); // Go: its field_declaration_list
+    }
+    // Zig kinds (`variable_declaration`, `assignment_expression`...) that other grammars share
+    if lang == Lang::Zig && let Some(b) = crate::zig::body(n) {
+        return Some(b);
     }
     if depth == 0 {
         return None;
     }
     for f in ["definition", "declaration", "value"] {
-        if let Some(b) = n.child_by_field_name(f).and_then(|c| find_body(c, depth - 1)) {
+        if let Some(b) = n.child_by_field_name(f).and_then(|c| find_body(c, lang, depth - 1)) {
             return Some(b);
         }
     }
@@ -595,7 +599,7 @@ fn find_body(n: Node, depth: u8) -> Option<Node> {
                 "variable_declarator" | "lexical_declaration" | "variable_declaration" | "function_definition" | "struct_specifier" | "class_specifier" | "union_specifier" | "enum_specifier" | "type_spec" | "struct_type"
             )
         })
-        .find_map(|c| find_body(c, depth - 1))
+        .find_map(|c| find_body(c, lang, depth - 1))
 }
 
 /// Whole file: `end` appends, `start` goes after the leading imports.

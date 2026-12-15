@@ -1,0 +1,13 @@
+.{
+    .name = .shapes,
+    .version = "0.2.0",
+    .minimum_zig_version = "0.14.0",
+    .dependencies = .{
+        .zap = .{
+            .url = "https://example.com/zap-0.9.tar.gz",
+            .hash = "1220abcdef",
+        },
+        .clap = .{ .path = "deps/clap" },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src" },
+}

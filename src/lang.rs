@@ -18,6 +18,7 @@ pub enum Lang {
     Php,
     /// `.rb`, `.rake`, `.gemspec`, `Gemfile`, `Rakefile`.
     Ruby,
+    Zig,
 }
 
 impl Lang {
@@ -36,6 +37,7 @@ impl Lang {
             "go" => Lang::Go,
             "php" => Lang::Php,
             "rb" | "rake" | "gemspec" => Lang::Ruby,
+            "zig" | "zon" => Lang::Zig,
             _ => return None,
         })
     }
@@ -53,6 +55,7 @@ impl Lang {
             Lang::Go => tree_sitter_go::LANGUAGE.into(),
             Lang::Php => tree_sitter_php::LANGUAGE_PHP.into(),
             Lang::Ruby => tree_sitter_ruby::LANGUAGE.into(),
+            Lang::Zig => tree_sitter_zig::LANGUAGE.into(),
         }
     }
 

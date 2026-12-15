@@ -20,6 +20,7 @@ use crate::walk::{display, source_files};
 mod cc;
 mod go;
 mod php;
+mod zig;
 
 /// Site lines printed in total; the rest are counted.
 const MAX_SITES: usize = 10;
@@ -75,7 +76,7 @@ pub fn project_root(path: &Path) -> PathBuf {
         if dir.join(".git").exists() {
             return dir.to_path_buf();
         }
-        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "Gemfile"].iter().any(|m| dir.join(m).is_file()) {
+        if ["Cargo.toml", "package.json", "pyproject.toml", "setup.py", "pom.xml", "build.gradle", "build.gradle.kts", "CMakeLists.txt", "Makefile", "meson.build", "Gemfile", "build.zig"].iter().any(|m| dir.join(m).is_file()) {
             manifest = Some(dir.to_path_buf());
         }
     }
@@ -141,6 +142,7 @@ impl Shapes {
             Lang::Go => s.go(file, n),
             Lang::Php => s.php(file, n),
             Lang::Ruby => s.funcs.extend(crate::ruby::method_shape(file, n).map(|(name, owner, params, required, variadic, receiver)| Func { name, owner, params, required, variadic, receiver })),
+            Lang::Zig => s.zig(file, n),
         });
         if matches!(file.lang, Lang::C | Lang::Cpp) {
             s.dedup_declarations();
@@ -625,6 +627,7 @@ fn call_args(file: &Parsed, n: Node, f: &Func) -> Option<Args> {
         }
         "invocation_expression" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "object_creation_expression" if file.lang == Lang::CSharp => (n.child_by_field_name("type")?, n.child_by_field_name("arguments")?),
+        "call_expression" if file.lang == Lang::Zig => return zig::call_args(file, n, f),
         "call_expression" | "call" => (n.child_by_field_name("function")?, n.child_by_field_name("arguments")?),
         "new_expression" => (n.child_by_field_name("constructor")?, n.child_by_field_name("arguments")?),
         // Java: `m(..)`, `x.m(..)`, `Cls.m(..)`; `new Cls(..)`

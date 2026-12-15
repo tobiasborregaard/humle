@@ -1108,3 +1108,64 @@ fn ruby_edits_impact_and_check() {
         assert!(out.contains("error") && out.contains("bad.rb:") && out.contains("SyntaxError"), "{out}{err}");
     }
 }
+
+#[test]
+fn zig_map_outline_show_and_refs() {
+    let map = humle(&["map", "zig"]);
+    has(&map, "  4 pub const Point = struct");
+    has(&map, "    11 pub fn add(self: Point, other: Point) Point");
+    has(&map, "  25 pub const Color = enum(u8)");
+    has(&map, "    43 pub fn len(self: Self) usize");
+    has(&map, "  52 test \"add points\"");
+    has(&map, "  5 .dependencies = .{…}");
+    let pubs = humle(&["map", "--pub", "zig"]);
+    assert!(!pubs.contains("fn norm") && !pubs.contains("max_points") && pubs.contains("pub var counter"), "{pubs}");
+
+    let out = humle(&["outline", "zig/src/geometry.zig"]);
+    has(&out, "  4-18 pub const Point = struct");
+    has(&out, "    // A point on the plane.");
+    has(&out, "    6 y: i32 = 0");
+    has(&out, "    22 square: u32");
+    has(&out, "    35 OutOfBounds");
+
+    let show = humle(&["show", "Point.add", "List.len", "--in", "zig"]);
+    assert!(show.contains("== zig/src/geometry.zig:10-13 Point::add (method)\n    /// Adds two points."), "{show}");
+    assert!(show.contains("List::len (method)"), "{show}");
+
+    let refs = humle(&["refs", "scale", "--in", "zig"]);
+    has(&refs, "  12 def: fn scale(v: i32, k: i32) i32 {");
+    has(&refs, "  9: zap.start(scale(b.x, 2));");
+}
+
+#[test]
+fn zig_deps_and_overview() {
+    let out = humle(&["deps", "--root", "zig"]);
+    has(&out, "  src/main.zig -> build.zig.zon, src/geometry.zig");
+    let out = humle(&["deps", "zig/src/geometry.zig"]);
+    has(&out, "  zig/src/main.zig {Point, Color}");
+    let out = humle(&["deps", "zig/build.zig.zon"]);
+    has(&out, "  zig/src/main.zig {zap}");
+    let out = humle(&["overview", "zig"]);
+    has(&out, "  build.zig.zon: shapes 0.2.0 (zig >= 0.14.0)");
+    has(&out, "    dependencies (2): zap (https://example.com/zap-0.9.tar.gz), clap (deps/clap)");
+}
+
+#[test]
+fn zig_edits_and_impact() {
+    let dir = scratch("zig");
+    let geo = "pub const Color = enum {\n    red,\n    green,\n};\n\npub const P = struct {\n    x: i32,\n\n    pub fn add(self: P, o: P) P {\n        return .{ .x = self.x + o.x };\n    }\n};\n";
+    let main = "const g = @import(\"geo.zig\");\n\ntest \"sum\" {\n    const p = g.P{ .x = 1 };\n    _ = p.add(p);\n}\n";
+    std::fs::write(dir.join("geo.zig"), geo).unwrap();
+    std::fs::write(dir.join("main.zig"), main).unwrap();
+
+    let script = "@ Color end\nblue,\n@ P end\n\npub fn neg(self: P) P {\n    return .{ .x = -self.x };\n}\n@ P.add sub \"o: P\" \"o: P, k: i32\"\n@ main.zig:3 end\n_ = p.neg();\n";
+    let (ok, out, err) = run_in(&dir, &["edit"], script, &[]);
+    assert!(ok, "{err}");
+    assert!(out.contains("call of P::add ((o) -> (o, k))") && out.contains("main.zig:5"), "{out}");
+    let geo = std::fs::read_to_string(dir.join("geo.zig")).unwrap();
+    assert!(geo.contains("    green,\n    blue,\n};") && geo.contains("    }\n\n    pub fn neg(self: P) P {\n        return .{ .x = -self.x };\n    }\n};"), "{geo}");
+    assert!(std::fs::read_to_string(dir.join("main.zig")).unwrap().contains("    _ = p.add(p);\n    _ = p.neg();\n}"));
+
+    let (ok, _, err) = run_in(&dir, &["replace", "P.add"], "    pub fn add(self: P {", &[]);
+    assert!(!ok && err.contains("refused"), "{err}");
+}

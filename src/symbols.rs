@@ -42,6 +42,7 @@ pub fn extract(file: &Parsed) -> Vec<Symbol> {
         Lang::Go => crate::golang::items(file, root, &mut out),
         Lang::Php => crate::php::items(file, root, &mut out),
         Lang::Ruby => crate::ruby::items(file, root, &mut out),
+        Lang::Zig => crate::zig::items(file, root, &mut out),
     }
     out
 }
