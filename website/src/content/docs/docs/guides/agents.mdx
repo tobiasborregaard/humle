@@ -18,46 +18,14 @@ Subagents share their parent's session id, so humle can't tell them apart by its
 
 1. Register first: `HUMLE_AGENT=<name> humle agent <name> --task "..."`.
 2. Put `HUMLE_AGENT=<name>` in front of **every** humle command. The shell's working directory can reset between calls, so start each command with `cd <repo> &&`.
-3. Work from the [plan board](#plan-board): `humle plan take` your item, `humle plan done` it, file side findings and bugs with `humle plan add`, and when finished run `humle plan next` until it says `nothing open`.
+3. Work from the [plan board](/docs/guides/plan-board/): `humle plan take` your item, `humle plan done` it, file side findings and bugs with `humle plan add`, and when finished run `humle plan next` until it says `nothing open`.
 4. Sign off last: `HUMLE_AGENT=<name> humle agent --done`, so the agent leaves the view instead of hanging there. The main session uses plain `humle agent --done`.
 
 Pick a short, role-like name (explorer, reviewer, tester, fixer, planner, docs, …): the name picks the agent's icon. `humle agent` without a name prints the current one.
 
 ## Plan board
 
-All agents work from one shared plan, `plan.hml` at the root of the main checkout, so every worktree sees the same board. The lead writes it before splitting the work. Agents claim items, tick them off, and file what they stumble on instead of drifting off task. An agent that finishes its own item takes the next open one. The board shows on the left of the [live view](/docs/guides/live-view/).
-
-```sh
-humle plan new "login rewrite" <<'EOF'        # one task per line
-Parse the new token format
-Left panel in live.html
-EOF
-humle plan                                    # print the board
-humle plan take 2                             # claim #2: doing, owner = this agent
-humle plan done 2 --note "merged in a1b2c3"   # tick it; prints the next open item
-humle plan add --found "refs misses names in macros"      # follow-up work
-humle plan add --bug "check --changed ignores renamed files"  # a bug for later
-humle plan next                               # take the first open item, or "nothing open"
-```
-
-`plan.hml` is plain Markdown with three sections: **Plan**, **Found** (follow-up work found on the way) and **Bugs** (to fix later).
-
-```md
-# Plan board for login rewrite
-
-## Plan
-- [x] #1 Parse the new token format @core — merged in a1b2c3
-- [~] #2 Left panel in live.html @ui
-- [ ] #3 Document `humle plan` in SKILL.md
-
-## Found
-- [ ] #4 refs misses names in macros (by tester)
-
-## Bugs
-- [ ] #5 check --changed ignores renamed files (by core)
-```
-
-`[ ]` is open, `[~]` taken, `[x]` done; `@owner` is who took it, `(by name)` who added it, and the text after `—` is the note from `done`. Writes are locked, so several agents can update the board at once, and you can edit the file by hand: items without an `#ID` get one on the next write. `humle plan new` refuses while a board has open items unless you pass `--force`, which appends the new tasks and keeps the old ones.
+All agents work from one shared plan, `plan.hml`, written by the lead before the work is split. Agents take items, tick them off and file what they find; the board shows on the left of the live view. See [Plan board](/docs/guides/plan-board/).
 
 ## Worktrees
 
