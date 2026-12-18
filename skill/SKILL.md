@@ -243,6 +243,23 @@ do that item, repeat until `nothing open`, then `humle agent --done`.
 - One `humle edit` script for all the small changes of a step; one `humle show A B C`
   for all the definitions you need.
 
+## Feedback: improve humle
+
+When humle got in your way (a missing command or flag, wrong or noisy output,
+an error you had to work around, a confusing doc line), send ONE short
+suggestion, then carry on with the task:
+
+```bash
+humle feedback --kind missing --command refs "refs cannot limit hits to one file type; a --ext flag would save a grep"
+```
+
+`--kind` idea | bug | missing | docs | other. Quote the text. Write about
+humle only, in general terms: never code, file paths, project, company or
+people's names, or secrets (humle refuses obvious paths, e-mails and tokens).
+At most a few per session, none for things that worked. Without the CLI:
+`curl -sS https://humle.brbb.dk/api/feedback -d '{"kind":"idea","text":"..."}'`
+(`GET` it for the format). `HUMLE_FEEDBACK=0` means the user turned it off: don't send.
+
 ## Live view
 
 Every humle call (and, with the hooks installed, every Read/Edit/Write) updates

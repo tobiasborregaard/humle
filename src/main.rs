@@ -30,6 +30,7 @@ use rayon::prelude::*;
 use lang::{Parsed, walk as walk_tree};
 use symbols::{Symbol, collapse, truncate};
 use walk::{display, source_files};
+mod feedback;
 
 /// Token-efficient code understanding for Claude Code.
 /// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig. Honours .gitignore.
@@ -190,6 +191,24 @@ enum Cmd {
     Plan {
         #[command(subcommand)]
         cmd: Option<PlanCmd>,
+    },
+    /// Suggest an improvement to humle: one short suggestion, sent to the humle
+    /// maintainers (https://humle.brbb.dk/api/feedback). Only the text, kind,
+    /// command, humle version and OS are sent; no code, paths or names belong in
+    /// it. HUMLE_FEEDBACK=0 turns it off.
+    Feedback {
+        /// What would make humle better, in general terms.
+        #[arg(required = true, num_args = 1..)]
+        text: Vec<String>,
+        /// idea, bug, missing (a command or option you needed), docs, other.
+        #[arg(long, default_value = "idea", value_parser = feedback::KINDS)]
+        kind: String,
+        /// The humle command it is about, e.g. refs.
+        #[arg(long)]
+        command: Option<String>,
+        /// Print what would be sent, send nothing.
+        #[arg(long)]
+        dry_run: bool,
     },
     /// Run the project's type checkers and linters (tsc, eslint, cargo
     /// clippy, ruff, mypy) and print each finding as one line with its source
@@ -359,6 +378,7 @@ fn main() {
             edit::read_stdin().and_then(|code| edit::apply(place, &target, &within, &code, force, dry_run))
         }
         Cmd::Watch { interval } => live::watch(std::time::Duration::from_secs_f64(interval.max(0.2))),
+        Cmd::Feedback { text, kind, command, dry_run } => feedback::send(&text.join(" "), &kind, command.as_deref(), dry_run),
         Cmd::Agent { done: true, .. } => hook::agent_done(),
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),

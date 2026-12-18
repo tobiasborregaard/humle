@@ -33,7 +33,7 @@ tree-sitter-ruby = "=0.23.1"
 tree-sitter-zig = "=1.1.2"
 
 [workspace]
-members = [".", "xtask"]
+members = [".", "xtask", "feedback"]
 
 # Release builds (`cargo xtask dist`): fat LTO, one codegen unit; xtask strips symbols.
 [profile.release]

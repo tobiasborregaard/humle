@@ -261,6 +261,23 @@ humle plan next                               # take the first open item, or "no
 Writes are locked, so several agents can update the board at once, and hand
 edits to `plan.hml` are fine. The skill tells agents to work this way.
 
+### Feedback
+
+Agents that hit a gap in humle send one short suggestion to the maintainers,
+and so can you:
+
+```bash
+humle feedback --kind missing --command refs "refs cannot limit hits to one file type"
+humle feedback --dry-run "..."     # print what would be sent
+```
+
+It sends only the text, its kind (idea, bug, missing, docs, other), the command
+it is about, the humle version and the OS name to
+`https://humle.brbb.dk/api/feedback` (through `curl`), nothing else. Text with
+file paths, e-mail addresses or token-like strings is refused before sending.
+`HUMLE_FEEDBACK=0` turns it off; `HUMLE_FEEDBACK_URL` sends elsewhere. The
+server is in [`feedback/`](feedback/).
+
 ### Live view
 
 Every humle call, plus every `Read`/`Edit`/`Write` once the hooks are in, feeds
