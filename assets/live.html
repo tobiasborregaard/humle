@@ -14,7 +14,10 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); overflow: hidden; }
-  #stage { position: fixed; inset: 0 360px 0 0; cursor: grab; }
+  body { --pl: 0px; }
+  body.plan { --pl: 300px; }
+  body.plan.planmin { --pl: 38px; }
+  #stage { position: fixed; inset: 0 360px 0 var(--pl); cursor: grab; transition: left .25s ease; }
   #stage.drag { cursor: grabbing; }
   #grid { position: absolute; inset: 0; pointer-events: none;
     background-image: radial-gradient(circle, rgb(240 238 230 / 0.05) 1px, transparent 1.4px); }
@@ -53,7 +56,7 @@
   .snip .t-l { color: #e06c75; }
   .snip .t-p { color: #a8a59b; }
 
-  #hud { position: fixed; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
+  #hud { position: fixed; left: calc(var(--pl) + 16px); transition: left .25s ease; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
   .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(6px); }
   .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--honey); }
   .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
@@ -112,8 +115,56 @@
   .files button:hover { text-decoration: underline; }
   .empty { padding: 20px 14px; color: var(--muted); }
   #tip { position: fixed; pointer-events: none; padding: 4px 8px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); font: 11px var(--mono); display: none; z-index: 5; }
-  #wait { position: fixed; inset: 0 360px 0 0; display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); }
-  #gpu { position: fixed; left: 16px; bottom: 12px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+  #wait { position: fixed; inset: 0 360px 0 var(--pl); display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); }
+  #gpu { position: fixed; left: calc(var(--pl) + 16px); bottom: 12px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+
+  /* plan board (left) */
+  #plan { position: fixed; top: 0; left: 0; bottom: 0; width: var(--pl); display: none; flex-direction: column; z-index: 2;
+    background: rgb(30 29 25 / 0.92); backdrop-filter: blur(6px); border-right: 1px solid var(--line); overflow: hidden; transition: width .25s ease; }
+  body.plan #plan { display: flex; }
+  #plan .head { padding: 12px 10px 12px 14px; }
+  #plan .ptitle { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font: 600 12px var(--sans); }
+  #plan .head .k { color: var(--honey); }
+  .prog { padding: 9px 14px 10px; border-bottom: 1px solid var(--line); font: 10px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+  .prog .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #2b2a25; overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--honey), var(--sage)); box-shadow: 0 0 8px rgb(242 165 22 / .4); transition: width .6s ease; }
+  .prog b { color: var(--text); font-weight: 600; }
+  #planbody { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+  .psec > h4 { all: unset; display: flex; align-items: center; gap: 6px; padding: 10px 14px 5px; font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .psec > h4.fold { cursor: pointer; }
+  .psec > h4.fold:hover { color: var(--honey); }
+  .psec > h4 .n { margin-left: auto; letter-spacing: 0; }
+  .psec > h4 .tw { display: inline-block; width: 8px; transition: transform .15s; }
+  .psec.closed > h4 .tw { transform: rotate(-90deg); }
+  .psec.closed > ul { display: none; }
+  .psec ul { list-style: none; margin: 0; padding: 0; }
+  .pi { display: grid; grid-template-columns: 14px auto 1fr; gap: 3px 7px; align-items: start; padding: 5px 12px 5px 12px; border-left: 2px solid transparent; }
+  .pi .cb { width: 12px; height: 12px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 3px; display: grid; place-items: center; }
+  .pi .id { font: 11px var(--mono); color: var(--muted); padding-top: 1px; }
+  .pi .tx { min-width: 0; overflow-wrap: anywhere; }
+  .pi .meta { grid-column: 3; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; font: 10.5px var(--mono); color: var(--muted); }
+  .pi .note { grid-column: 3; font-size: 11.5px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px 0 4px; border-radius: 999px; border: 1px solid var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .chip svg { filter: drop-shadow(0 0 3px var(--c)); }
+  .pi.doing { border-left-color: var(--honey); background: linear-gradient(90deg, rgb(242 165 22 / .13), transparent 85%); }
+  .pi.doing .cb { border-color: var(--honey); animation: blink 2s ease-in-out infinite; }
+  .pi.doing .cb::after { content: ""; width: 6px; height: 6px; border-radius: 1px; background: var(--honey); }
+  .pi.done { opacity: .5; }
+  .pi.done .tx { text-decoration: line-through; text-decoration-color: rgb(168 165 155 / .7); }
+  .pi.done .cb { border-color: var(--sage); background: rgb(143 168 118 / .2); }
+  .pi.done .cb::after { content: ""; width: 3px; height: 6px; margin-top: -2px; border: solid var(--sage); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .pi.changed { animation: pchanged 1.8s ease-out; }
+  @keyframes pchanged { from { background: rgb(242 165 22 / .32); box-shadow: inset 2px 0 0 var(--honey); } }
+  .psec .none { padding: 2px 14px 4px 33px; color: var(--muted); font: 11px var(--mono); opacity: .6; }
+  /* collapsed: a thin strip with the progress */
+  #plan .mini { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; }
+  body.planmin #plan > :not(.mini) { display: none; }
+  body.planmin #plan .mini { display: flex; }
+  #plan .mini .vbar { flex: 1; width: 4px; border-radius: 2px; background: #2b2a25; display: flex; flex-direction: column-reverse; overflow: hidden; max-height: 240px; }
+  #plan .mini .vbar i { display: block; width: 100%; background: linear-gradient(0deg, var(--honey), var(--sage)); transition: height .6s ease; }
+  #plan .mini .vt { writing-mode: vertical-rl; transform: rotate(180deg); font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  #plan .mini .vt b { color: var(--text); font-weight: 600; letter-spacing: 0; }
+  #plan .mini:hover .vt { color: var(--honey); }
 </style>
 </head>
 <body>
@@ -145,6 +196,12 @@
     <button id="clear" title="Clear this project's history (humle clear)">clear</button>
   </div>
   <ol id="log"></ol>
+</aside>
+<aside id="plan">
+  <div class="head"><span class="k">☰</span><span class="ptitle" id="ptitle"></span><button id="pmin" title="Collapse the plan board">‹</button></div>
+  <div class="prog" id="pprog"></div>
+  <div id="planbody"></div>
+  <div class="mini" id="pmini" title="Show the plan board"><span>›</span><div class="vbar"><i id="pvbar"></i></div><span class="vt" id="pvt"></span></div>
 </aside>
 <div id="tip"></div>
 <div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
@@ -789,6 +846,81 @@ async function loadRepo(repo) {
     fingerprint: S.group.map((r) => S.feeds.get(r).doc.fingerprint).join("|") };
 }
 
+
+/* ================= plan board (/humle-plan.json, read-only) ================= */
+const PLAN = { key: "", json: "", data: null, states: new Map(), closed: new Set(JSON.parse(localStorage.getItem("humle.plan.closed") ?? "[]")), busy: false };
+const planMin = (on) => { document.body.classList.toggle("planmin", on); localStorage.setItem("humle.plan.min", on ? "1" : ""); };
+planMin(localStorage.getItem("humle.plan.min") === "1");
+$("pmin").onclick = () => planMin(true);
+$("pmini").onclick = () => planMin(false);
+$("planbody").onclick = (e) => {
+  const h = e.target.closest("h4.fold"); if (!h) return;
+  const name = h.dataset.sec, sec = h.parentElement;
+  sec.classList.toggle("closed") ? PLAN.closed.add(name) : PLAN.closed.delete(name);
+  localStorage.setItem("humle.plan.closed", JSON.stringify([...PLAN.closed]));
+};
+/** The roster's colour for an agent; worktree agents count as theirs ("core ⎇ wt"). */
+function agentHue(name) {
+  if (S.agentColor.has(name)) return S.agentColor.get(name);
+  for (const [k, c] of S.agentColor) if (k.startsWith(name + WT)) return c;
+  return AGENT_COLORS[hash(name) % AGENT_COLORS.length];
+}
+async function pollPlan(repo) {
+  if (PLAN.busy) return;
+  if (repo !== PLAN.repo) { PLAN.repo = repo; PLAN.json = ""; PLAN.states.clear(); }
+  PLAN.busy = true;
+  try {
+    const res = await fetch(`/humle-plan.json?root=${encodeURIComponent(repo)}&t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) { showPlan(null); return; }
+    const text = await res.text();
+    if (text === PLAN.json) return;
+    const data = JSON.parse(text);
+    PLAN.json = text;
+    showPlan(data && Array.isArray(data.sections) ? data : null);
+  } catch { /* keep what is shown */ } finally { PLAN.busy = false; }
+}
+function showPlan(data) {
+  if (!data) { PLAN.data = null; PLAN.json = ""; PLAN.states.clear(); document.body.classList.remove("plan"); return; }
+  PLAN.data = data;
+  document.body.classList.add("plan");
+  renderPlan();
+}
+function renderPlan() {
+  const d = PLAN.data; if (!d) return;
+  const key = PLAN.json + "|" + [...S.agentColor].join();
+  if (key === PLAN.key) return;
+  PLAN.key = key;
+  const order = ["Plan", "Found", "Bugs"];
+  const secs = [...d.sections].sort((a, b) => (order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9));
+  const plan = d.sections.find((s) => s.name === "Plan")?.items ?? [];
+  const done = plan.filter((i) => i.state === "done").length, doing = plan.filter((i) => i.state === "doing").length;
+  const pct = plan.length ? Math.round((100 * done) / plan.length) : 0;
+  $("ptitle").textContent = d.title || "Plan";
+  $("ptitle").title = d.path ?? "";
+  $("pprog").innerHTML = `<b>${done}</b>/${plan.length} done${doing ? ` · <b>${doing}</b> doing` : ""} <span style="float:right">${pct}%</span><div class="bar"><i style="width:${pct}%"></i></div>`;
+  $("pvbar").style.height = pct + "%";
+  $("pvt").innerHTML = `plan <b>${done}/${plan.length}</b>`;
+  const prev = PLAN.states, first = prev.size === 0;
+  PLAN.states = new Map();
+  const row = (it) => {
+    const st = ["todo", "doing", "done"].includes(it.state) ? it.state : "todo";
+    const id = String(it.id);
+    PLAN.states.set(id, st);
+    const changed = !first && prev.get(id) !== st;
+    const owner = it.owner ? `<span class="chip" style="--c:${agentHue(it.owner)}">${icon(it.owner, 11)}${esc(shownName(it.owner))}</span>` : "";
+    const by = it.by ? `<span>by ${esc(shownName(it.by))}</span>` : "";
+    return `<li class="pi ${st}${changed ? " changed" : ""}" title="${esc(st)}"><span class="cb"></span><span class="id">#${esc(id)}</span><span class="tx">${esc(it.text ?? "")}</span>`
+      + (owner || by ? `<span class="meta">${owner}${by}</span>` : "")
+      + (it.note ? `<span class="note">${esc(it.note)}</span>` : "") + `</li>`;
+  };
+  $("planbody").innerHTML = secs.map((s) => {
+    const items = s.items ?? [], fold = s.name !== "Plan";
+    const open = items.filter((i) => i.state !== "done").length;
+    return `<section class="psec${fold && PLAN.closed.has(s.name) ? " closed" : ""}"><h4 class="${fold ? "fold" : ""}" data-sec="${esc(s.name)}">${fold ? `<span class="tw">▾</span>` : ""}${esc(s.name)}<span class="n">${fold ? `${open}${open !== items.length ? `/${items.length}` : ""}` : ""}</span></h4>`
+      + (items.length ? `<ul>${items.map(row).join("")}</ul>` : `<ul><li class="none">nothing yet</li></ul>`) + `</section>`;
+  }).join("");
+}
+
 /* ================= polling ================= */
 let polling = false;
 async function poll() {
@@ -804,7 +936,8 @@ async function pollOnce() {
     S.projects = await res.json();
     const gs = groups(), repo = chooseRepo(gs);
     renderPicker(gs, repo);
-    if (!repo) return;
+    if (!repo) { showPlan(null); return; }
+    pollPlan(repo);
     doc = await loadRepo(repo);
   } catch { return; }
   if (!doc) return;
@@ -823,7 +956,7 @@ async function pollOnce() {
   $("proj").title = home(doc.root);
   document.title = `humle live · ${base(doc.root)}`;
   digest(doc);
-  renderHud(doc); renderLog(doc); renderBadges();
+  renderHud(doc); renderLog(doc); renderBadges(); renderPlan();
   // only the newest event pulses; a burst gets no rings at all
   const newest = [...fresh].reverse().find((a) => filesOf(a).length);
   if (newest) {
