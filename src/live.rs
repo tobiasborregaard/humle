@@ -144,7 +144,7 @@ pub fn live_path() -> Option<PathBuf> {
 }
 
 /// The enclosing git repository, else a directory with a manifest.
-fn project_root() -> Option<PathBuf> {
+pub fn project_root() -> Option<PathBuf> {
     let cwd = std::env::current_dir().ok()?.canonicalize().ok()?;
     if let Some(git) = cwd.ancestors().find(|d| d.join(".git").exists()) {
         return Some(git.to_path_buf());

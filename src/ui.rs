@@ -106,6 +106,10 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no live feed yet", head),
         },
+        ("GET" | "HEAD", "/humle-plan.json") => match crate::plan::json_for(root.as_deref()) {
+            Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
+            None => respond(&mut stream, "404 Not Found", "text/plain", b"no plan", head),
+        },
         ("GET" | "HEAD", "/favicon.svg") => respond(&mut stream, "200 OK", "image/svg+xml", FAVICON.as_bytes(), head),
         ("GET" | "HEAD", _) => respond(&mut stream, "200 OK", "text/html; charset=utf-8", LIVE_HTML.as_bytes(), head),
         _ => respond(&mut stream, "405 Method Not Allowed", "text/plain", b"no", false),

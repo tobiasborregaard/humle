@@ -1169,3 +1169,36 @@ fn zig_edits_and_impact() {
     let (ok, _, err) = run_in(&dir, &["replace", "P.add"], "    pub fn add(self: P {", &[]);
     assert!(!ok && err.contains("refused"), "{err}");
 }
+
+#[test]
+fn plan_board_new_take_done_next() {
+    let dir = scratch("plan");
+    std::fs::create_dir_all(dir.join(".git")).unwrap();
+    let me = [("HUMLE_AGENT", "core")];
+    let (ok, out, err) = run_in(&dir, &["plan", "new", "login rewrite"], "- parse tokens\n- [ ] left panel\n", &me);
+    assert!(ok, "{err}");
+    assert_eq!(out, "login rewrite (0/2 done)\n## Plan\n#1 [ ] parse tokens\n#2 [ ] left panel\n");
+    let (ok, _, err) = run_in(&dir, &["plan", "new", "again"], "x\n", &me);
+    assert!(!ok && err.contains("open items"), "{err}");
+
+    let (_, out, _) = run_in(&dir, &["plan", "add", "refs misses macros", "--bug"], "", &[("HUMLE_AGENT", "tester")]);
+    assert_eq!(out, "added #3\n");
+    let (_, out, _) = run_in(&dir, &["plan", "take", "1"], "", &me);
+    assert_eq!(out, "#1 [~] parse tokens @core\n");
+    let (ok, _, err) = run_in(&dir, &["plan", "take", "1"], "", &[("HUMLE_AGENT", "ui")]);
+    assert!(!ok && err.contains("taken by core"), "{err}");
+    let (_, out, _) = run_in(&dir, &["plan", "done", "1", "--note", "merged in a1b2c3"], "", &me);
+    assert_eq!(out, "#1 [x] parse tokens @core — merged in a1b2c3\nnext open: #2 left panel\n");
+    let (_, out, _) = run_in(&dir, &["plan", "next"], "", &[("HUMLE_AGENT", "ui")]);
+    assert_eq!(out, "#2 [~] left panel @ui\n");
+    let (_, out, _) = run_in(&dir, &["plan", "next"], "", &me);
+    assert_eq!(out, "#3 [~] refs misses macros @core (by tester)\n");
+    let (_, out, _) = run_in(&dir, &["plan", "next"], "", &me);
+    assert_eq!(out, "nothing open\n");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("plan.hml")).unwrap(),
+        "# login rewrite\n\n## Plan\n- [x] #1 parse tokens @core — merged in a1b2c3\n- [~] #2 left panel @ui\n\n## Bugs\n- [~] #3 refs misses macros @core (by tester)\n"
+    );
+    assert!(!dir.join("plan.hml.lock").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -9,6 +9,7 @@ mod imports;
 mod lang;
 mod live;
 mod overview;
+mod plan;
 mod php;
 mod ruby;
 mod script;
@@ -184,6 +185,12 @@ enum Cmd {
         #[arg(long, default_value_t = 2.0, requires = "prune")]
         idle: f64,
     },
+    /// The shared plan board (plan.hml in the main checkout): print it, or
+    /// new / add / take / done / drop / next. Agents tick items as they go.
+    Plan {
+        #[command(subcommand)]
+        cmd: Option<PlanCmd>,
+    },
     /// Run the project's type checkers and linters (tsc, eslint, cargo
     /// clippy, ruff, mypy) and print each finding as one line with its source
     /// line, errors first.
@@ -230,6 +237,43 @@ enum Cmd {
         #[arg(long, conflicts_with = "no_hooks")]
         uninstall: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum PlanCmd {
+    /// Start the board: `humle plan new "title"` with one task per line on stdin.
+    New {
+        title: String,
+        /// Add to a board that still has open items (keeps them).
+        #[arg(long)]
+        force: bool,
+    },
+    /// Add an item to Plan, or --found (follow-up work) / --bug (fix later).
+    Add {
+        text: String,
+        #[arg(long, conflicts_with = "bug")]
+        found: bool,
+        #[arg(long)]
+        bug: bool,
+    },
+    /// Take an item: it is yours and in progress.
+    Take {
+        id: u32,
+        /// Take it even if another agent has it (or it is done).
+        #[arg(long)]
+        force: bool,
+    },
+    /// Mark an item done; prints the next open one.
+    Done {
+        id: u32,
+        /// Result note, e.g. "merged in a1b2c3".
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Put an item back: todo, no owner.
+    Drop { id: u32 },
+    /// Take the first open item (Plan, then Found, then Bugs).
+    Next,
 }
 
 #[derive(Subcommand)]
@@ -308,6 +352,17 @@ fn main() {
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
         Cmd::Clear { all } => live::clear(all),
+        Cmd::Plan { cmd } => plan::run(match cmd {
+            None => plan::Cmd::Show,
+            Some(PlanCmd::New { title, force }) => plan::Cmd::New { title, force },
+            Some(PlanCmd::Add { text, found, bug }) => {
+                plan::Cmd::Add { text, section: if bug { "Bugs" } else if found { "Found" } else { "Plan" } }
+            }
+            Some(PlanCmd::Take { id, force }) => plan::Cmd::Take { id, force },
+            Some(PlanCmd::Done { id, note }) => plan::Cmd::Done { id, note },
+            Some(PlanCmd::Drop { id }) => plan::Cmd::Drop { id },
+            Some(PlanCmd::Next) => plan::Cmd::Next,
+        }),
         Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
