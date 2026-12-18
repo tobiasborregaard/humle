@@ -15,9 +15,10 @@ or by hand: `curl -sS https://humle.brbb.dk/api/feedback -d '{"kind":"idea","tex
 ```sh
 cargo run -p humle-feedback -- serve --addr 127.0.0.1:6010 --file feedback.jsonl
 cargo run -p humle-feedback -- list --file feedback.jsonl --last 20
-feedback/deploy/deploy.sh [host]    # build (musl, container), install the systemd unit, start
+website/deploy/deploy.sh [host]     # build it (musl, container) with the site and deploy both
 ```
 
-On the server it runs as `humle-feedback.service` behind the `location /api/feedback` in
-`website/deploy/humle.brbb.dk.conf`. Read what came in:
-`sudo humle-feedback list --file /var/lib/humle-feedback/feedback.jsonl`.
+On goon it is the `feedback` service of the humle-site compose app
+(`website/deploy/compose.yaml`), behind the `location /api/feedback` in `website/deploy/site.conf`.
+Read what came in:
+`ssh goon /srv/serverhandler/humle-site/bin/humle-feedback list --file /srv/serverhandler/humle-site/feedback-data/feedback.jsonl`.

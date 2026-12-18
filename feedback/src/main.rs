@@ -137,6 +137,16 @@ struct Request {
     body: Vec<u8>,
 }
 
+/// Peers whose `X-Real-IP` is believed: this machine and private networks
+/// (the site's nginx container reaches us over a Docker network).
+fn trusted_proxy(peer: IpAddr) -> bool {
+    match peer {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private(),
+        IpAddr::V6(v6) => v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+
 fn read_request(stream: &TcpStream) -> anyhow::Result<Result<Request, (u16, &'static str)>> {
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
     let peer = stream.peer_addr()?.ip();
@@ -165,7 +175,7 @@ fn read_request(stream: &TcpStream) -> anyhow::Result<Result<Request, (u16, &'st
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    let client = if peer.is_loopback() { real_ip.unwrap_or(peer) } else { peer };
+    let client = if trusted_proxy(peer) { real_ip.unwrap_or(peer) } else { peer };
     Ok(Ok(Request { method, path, client, body }))
 }
 

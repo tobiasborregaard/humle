@@ -60,20 +60,14 @@ and PNG exports made with `rsvg-convert` (`mark-32.png` from the favicon, `mark-
 
 ## Deploy
 
-Same setup as lily: the host nginx on goon serves `/var/www/humle.brbb.dk` with
-[`deploy/humle.brbb.dk.conf`](deploy/humle.brbb.dk.conf), behind the edge nginx (TLS). One-time
-setup on the server (needs DNS for `humle.brbb.dk` and the edge certificate first):
+The site runs on goon as the serverhandler app `/srv/serverhandler/humle-site`: docker compose
+([`deploy/compose.yaml`](deploy/compose.yaml)) with an `nginx:alpine` container serving `dist/`
+through [`deploy/site.conf`](deploy/site.conf) on `127.0.0.1:8091`, behind the edge nginx (TLS),
+and the `humle-feedback` collector (`../feedback/`) behind `/api/feedback`. No sudo needed:
 
 ```sh
-sudo install -d -o "$USER" -g "$USER" /var/www/humle.brbb.dk
-sudo install -m 644 humle.brbb.dk.conf /etc/nginx/conf.d/
-sudo nginx -t && sudo systemctl reload nginx
-```
-
-Then:
-
-```sh
-deploy/deploy.sh goon      # npm run build + rsync dist/ to /var/www/humle.brbb.dk
+deploy/deploy.sh goon      # build the site and humle-feedback (musl, container), rsync, compose up
+SKIP_FEEDBACK=1 deploy/deploy.sh   # only the site
 ```
 
 `/install.sh` must be served as `text/plain`, which the conf does. Replace the placeholder

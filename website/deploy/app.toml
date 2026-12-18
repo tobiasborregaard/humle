@@ -1,0 +1,3 @@
+# serverhandler app: humle.brbb.dk (static website, nginx:alpine, plus the humle-feedback collector). TLS is terminated by the edge nginx.
+domain = "humle.brbb.dk"
+port = 8091
