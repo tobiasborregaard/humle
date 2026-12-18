@@ -98,6 +98,15 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
             Some(names) => respond(&mut stream, "200 OK", "text/plain", names.join(",").as_bytes(), false),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no feed", false),
         },
+        // The plan panel's edits: `?root=&op=add|edit|todo|done|skip|rm&id=&text=&section=`.
+        ("POST", "/humle-plan") if origin_ok => {
+            let arg = |k: &str| query.split('&').find_map(|kv| kv.strip_prefix(k)?.strip_prefix('=')).map(percent_decode);
+            let id = arg("id").and_then(|s| s.parse().ok());
+            match crate::plan::web(root.as_deref(), &arg("op").unwrap_or_default(), id, &arg("text").unwrap_or_default(), arg("section").as_deref()) {
+                Ok(()) => respond(&mut stream, "200 OK", "text/plain", b"ok", false),
+                Err(e) => respond(&mut stream, "400 Bad Request", "text/plain", e.to_string().as_bytes(), false),
+            }
+        }
         ("GET" | "HEAD", "/humle-projects.json") => match live::projects_json() {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no projects", head),

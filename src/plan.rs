@@ -25,6 +25,8 @@ pub enum State {
     Todo,
     Doing,
     Done,
+    /// Not going to be done (the user or an agent skipped it); `[-]`.
+    Skipped,
 }
 
 impl State {
@@ -32,14 +34,14 @@ impl State {
         match self {
             State::Todo => ' ',
             State::Doing => '~',
-            State::Done => 'x',
+            State::Done => 'x', State::Skipped => '-',
         }
     }
     fn name(self) -> &'static str {
         match self {
             State::Todo => "todo",
             State::Doing => "doing",
-            State::Done => "done",
+            State::Done => "done", State::Skipped => "skipped",
         }
     }
 }
@@ -109,7 +111,7 @@ impl Item {
         let state = match mark {
             ' ' => State::Todo,
             '~' => State::Doing,
-            'x' | 'X' => State::Done,
+            'x' | 'X' => State::Done, '-' => State::Skipped,
             _ => return None,
         };
         let mut rest = rest.trim();
@@ -330,14 +332,14 @@ impl Plan {
     }
 
     pub fn open_count(&self) -> usize {
-        self.items().filter(|i| i.state != State::Done).count()
+        self.items().filter(|i| matches!(i.state, State::Todo | State::Doing)).count()
     }
 
     pub fn take(&mut self, id: u32, me: &str, force: bool) -> anyhow::Result<Item> {
         let item = self.get_mut(id)?;
         if !force {
-            if item.state == State::Done {
-                bail!("#{id} is done already (--force to reopen it)");
+            if matches!(item.state, State::Done | State::Skipped) {
+                bail!("#{id} is {} already (--force to reopen it)", item.state.name());
             }
             if item.state == State::Doing && item.owner.as_deref().is_some_and(|o| o != me) {
                 bail!("#{id} is taken by {} (--force to take it over)", item.owner.as_deref().unwrap_or("?"));
@@ -367,6 +369,40 @@ impl Plan {
         Ok(item.clone())
     }
 
+
+    /// `[-]`: it will not be done; `note` says why.
+    pub fn skip(&mut self, id: u32, note: Option<&str>) -> anyhow::Result<Item> {
+        let item = self.get_mut(id)?;
+        item.state = State::Skipped;
+        if let Some(n) = note.map(str::trim).filter(|n| !n.is_empty()) {
+            item.note = Some(n.replace('\n', " "));
+        }
+        Ok(item.clone())
+    }
+
+    /// New text for an item (owner, state and note stay).
+    pub fn edit(&mut self, id: u32, text: &str) -> anyhow::Result<Item> {
+        let text = text.replace('\n', " ");
+        if text.trim().is_empty() {
+            bail!("empty text; use `humle plan rm {id}` to delete the item");
+        }
+        let item = self.get_mut(id)?;
+        item.text = text.trim().to_string();
+        Ok(item.clone())
+    }
+
+    /// Deletes an item.
+    pub fn remove(&mut self, id: u32) -> anyhow::Result<Item> {
+        for s in &mut self.sections {
+            if let Some(pos) = s.entries.iter().position(|e| matches!(e, Entry::Item(i) if i.id == Some(id)))
+                && let Entry::Item(i) = s.entries.remove(pos)
+            {
+                return Ok(i);
+            }
+        }
+        bail!("no item #{id}")
+    }
+
     /// Takes the first todo item, if any.
     pub fn next(&mut self, me: &str) -> Option<Item> {
         let id = self.first_open()?.id?;
@@ -376,6 +412,7 @@ impl Plan {
     /// The board as `humle plan` prints it.
     pub fn render(&self) -> String {
         let plan_items: Vec<&Item> = self.sections.iter().filter(|s| s.name.eq_ignore_ascii_case("Plan")).flat_map(Section::items).collect();
+        let plan_items: Vec<&Item> = plan_items.into_iter().filter(|i| i.state != State::Skipped).collect();
         let done = plan_items.iter().filter(|i| i.state == State::Done).count();
         let mut out = format!("{} ({done}/{} done)\n", self.title().unwrap_or("Plan board"), plan_items.len());
         for s in &self.sections {
@@ -384,7 +421,7 @@ impl Plan {
                 continue;
             }
             out += &format!("## {}\n", s.name);
-            let (finished, open): (Vec<&Item>, Vec<&Item>) = items.into_iter().partition(|i| i.state == State::Done);
+            let (finished, open): (Vec<&Item>, Vec<&Item>) = items.into_iter().partition(|i| matches!(i.state, State::Done | State::Skipped));
             for i in &open {
                 out += &i.compact();
                 out.push('\n');
@@ -496,6 +533,9 @@ pub enum Cmd {
     Done { id: u32, note: Option<String> },
     Drop { id: u32 },
     Next,
+    Skip { id: u32, note: Option<String> },
+    Edit { id: u32, text: String },
+    Rm { id: u32 },
 }
 
 /// `humle plan ...`
@@ -554,6 +594,9 @@ pub fn run(cmd: Cmd) -> anyhow::Result<String> {
             Ok(out)
         }
         Cmd::Drop { id } => modify(&path, |p| p.drop_item(id)).map(|i| format!("{}\n", i.compact())),
+        Cmd::Skip { id, note } => modify(&path, |p| p.skip(id, note.as_deref())).map(|i| format!("{}\n", i.compact())),
+        Cmd::Edit { id, text } => modify(&path, |p| p.edit(id, &text)).map(|i| format!("{}\n", i.compact())),
+        Cmd::Rm { id } => modify(&path, |p| p.remove(id)).map(|i| format!("removed {}\n", i.compact())),
         Cmd::Next => Ok(match modify(&path, |p| Ok(p.next(&me)))? {
             Some(i) => format!("{}\n", i.compact()),
             None => "nothing open\n".to_string(),
@@ -591,6 +634,43 @@ pub fn json_for(root: Option<&str>) -> Option<Vec<u8>> {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as u64);
     serde_json::to_vec(&Plan::parse(&text).to_json(&path, updated)).ok()
+}
+
+
+/// The live view's plan panel: what the user changes by hand (`op` add, edit,
+/// todo, done, skip, rm), written as "you".
+pub fn web(root: Option<&str>, op: &str, id: Option<u32>, text: &str, section: Option<&str>) -> anyhow::Result<()> {
+    let root = match root {
+        Some(r) => PathBuf::from(r),
+        None => {
+            let feed: Value = serde_json::from_slice(&std::fs::read(live::live_path().context("no live feed")?)?)?;
+            PathBuf::from(feed["root"].as_str().context("no project")?)
+        }
+    };
+    let path = live::main_checkout(&root).join(FILE);
+    if !path.exists() {
+        bail!("no plan board in {}", root.display());
+    }
+    let need = || id.context("missing id");
+    modify(&path, |p| {
+        match op {
+            "add" => {
+                let section = section.unwrap_or("Plan");
+                if text.trim().is_empty() {
+                    bail!("nothing to add");
+                }
+                let by = (!section.eq_ignore_ascii_case("Plan")).then(|| "you".to_string());
+                p.add(section, &text.replace('\n', " "), by);
+            }
+            "edit" => drop(p.edit(need()?, text)?),
+            "todo" => drop(p.drop_item(need()?)?),
+            "done" => drop(p.done(need()?, "you", None)?),
+            "skip" => drop(p.skip(need()?, None)?),
+            "rm" => drop(p.remove(need()?)?),
+            _ => bail!("unknown op {op:?}"),
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -691,6 +771,26 @@ free text the board keeps
             "# work\n\n## Plan\n- [x] #1 first @core — merged\n- [ ] #4 second\n\n## Found\n- [~] #3 found it @ui (by ui)\n\n## Bugs\n- [~] #2 a bug @ui (by core)\n"
         );
         assert_eq!(Plan::parse(&text).serialize(), text);
+    }
+
+    #[test]
+    fn skip_edit_remove() {
+        let mut plan = Plan::new("work");
+        let a = plan.add("Plan", "one", None);
+        let b = plan.add("Plan", "two", None);
+        let c = plan.add("Bugs", "three", Some("core".into()));
+        plan.skip(a, Some("not needed")).unwrap();
+        assert_eq!(plan.first_open().and_then(|i| i.id), Some(b));
+        assert!(plan.take(a, "core", false).is_err());
+        plan.edit(b, "two, reworded").unwrap();
+        plan.remove(c).unwrap();
+        assert!(plan.remove(c).is_err() && plan.edit(b, " ").is_err());
+        let text = plan.serialize();
+        assert!(text.contains("- [-] #1 one — not needed") && text.contains("#2 two, reworded") && !text.contains("three"), "{text}");
+        let back = Plan::parse(&text);
+        assert_eq!(back.get(a).map(|i| i.state), Some(State::Skipped));
+        assert_eq!(back.open_count(), 1);
+        assert!(back.render().starts_with("work (0/1 done)"), "{}", back.render());
     }
 
     #[test]

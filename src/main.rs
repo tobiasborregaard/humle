@@ -272,6 +272,17 @@ enum PlanCmd {
     },
     /// Put an item back: todo, no owner.
     Drop { id: u32 },
+    /// Skip an item: it will not be done (`[-]`); `humle plan drop` reopens it.
+    Skip {
+        id: u32,
+        /// Why, e.g. "not needed after #4".
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Change an item's text.
+    Edit { id: u32, text: String },
+    /// Delete an item.
+    Rm { id: u32 },
     /// Take the first open item (Plan, then Found, then Bugs).
     Next,
 }
@@ -361,6 +372,9 @@ fn main() {
             Some(PlanCmd::Take { id, force }) => plan::Cmd::Take { id, force },
             Some(PlanCmd::Done { id, note }) => plan::Cmd::Done { id, note },
             Some(PlanCmd::Drop { id }) => plan::Cmd::Drop { id },
+            Some(PlanCmd::Skip { id, note }) => plan::Cmd::Skip { id, note },
+            Some(PlanCmd::Edit { id, text }) => plan::Cmd::Edit { id, text },
+            Some(PlanCmd::Rm { id }) => plan::Cmd::Rm { id },
             Some(PlanCmd::Next) => plan::Cmd::Next,
         }),
         Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),

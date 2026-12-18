@@ -251,7 +251,10 @@ humle plan                                    # print the board
 humle plan take 2                             # claim #2 (doing, owner = this agent)
 humle plan done 2 --note "merged in a1b2c3"   # tick it, prints the next open item
 humle plan add "write the changelog"          # add to Plan (--found / --bug for the other sections)
-humle plan drop 2                             # hand it back
+humle plan drop 2                             # hand it back (also reopens a skipped one)
+humle plan skip 3 --note "not needed"         # [-]: will not be done
+humle plan edit 3 "new text"                  # reword it
+humle plan rm 3                               # delete it
 humle plan next                               # take the first open item, or "nothing open"
 ```
 
@@ -270,7 +273,9 @@ lines and their line numbers hangs below the file for a few seconds
 turns it off). When the repo has a `plan.hml`, the plan board shows in a
 collapsible panel on the left: a progress bar, checkbox rows with owner chips
 in each agent's colour, items in progress highlighted, and Found/Bugs folded
-with counts. Git worktrees of a repo share its graph, their agents
+with counts. You can steer it from there: click a checkbox to tick or reopen
+an item, hover a row to edit (or double-click the text), skip or delete it,
+and type into a section's add box to add one (written `by you`). Git worktrees of a repo share its graph, their agents
 labelled `name ⎇ worktree`. The view stays on one repo: pick it in the
 project menu (or open `/?project=<repo path>`), or leave it on auto, which
 moves to another repo only after the shown one has been quiet for 45 s; a

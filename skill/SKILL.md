@@ -218,7 +218,7 @@ humle plan next                             # take the first open item
 Every agent `take`s its item and ticks it with `done`. Something off task?
 `plan add --found`/`--bug` it and stay on task. Finished: `humle plan next`,
 do that item, repeat until `nothing open`, then `humle agent --done`.
-`humle plan drop ID` hands an item back.
+`humle plan drop ID` hands an item back; `humle plan skip ID --note why` drops it from the work (`[-]`). The user edits, skips and adds items from the live view: run `humle plan` again before you take the next one.
 
 ## Saving tokens in general
 

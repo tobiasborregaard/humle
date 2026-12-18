@@ -12,7 +12,7 @@ Every humle call, and every `Read`, `Edit` and `Write` once the [hooks](/docs/gu
 
 - **The graph:** the project's files, linked by their imports. Files light up as they are **read**, **edited**, **changed** or **added**, and **repo** events such as commits appear as they happen.
 - **Agents:** each [named agent](/docs/guides/agents/) with its task and the file it is on. Worktrees of a repo share its graph, their agents labelled `name ⎇ worktree`.
-- **The plan board:** when the repo has a [`plan.hml`](/docs/guides/agents/#plan-board), a collapsible panel on the left shows its title, a progress bar, and checkbox rows with owner chips in each agent's colour. Items in progress are highlighted, and Found and Bugs fold away with their counts.
+- **The plan board:** when the repo has a [`plan.hml`](/docs/guides/agents/#plan-board), a collapsible panel on the left shows its title, a progress bar, and checkbox rows with owner chips in each agent's colour. Items in progress are highlighted, and Found and Bugs fold away with their counts. It is editable: click a checkbox to tick or reopen an item, hover a row to edit, skip or delete it, and add items from each section's add box.
 - **The feed:** every call, newest first, with the files it touched and the tokens it saved.
 - **Tokens saved:** the running total for the session, compared with reading the files each call answered for.
 - **The code, as it lands:** when code is inserted, by `humle edit`, `replace` and `insert` or by Claude's own `Edit` and `Write`, a short popup with the new lines and their line numbers hangs below the file for a few seconds. Secret-looking values are hidden, and `.env` files never pop up. The **code** checkbox turns it off.

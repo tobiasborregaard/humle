@@ -122,7 +122,10 @@ Manages `.env` files without ever printing a value.
 | `humle plan add "TEXT" [--found \| --bug]` | Add an item to Plan, Found or Bugs. |
 | `humle plan take ID [--force]` | Claim an item; `--force` takes it from another agent. |
 | `humle plan done ID [--note "…"]` | Tick an item, then print the next open one. |
-| `humle plan drop ID` | Hand an item back. |
+| `humle plan drop ID` | Hand an item back (also reopens a skipped one). |
+| `humle plan skip ID [--note "..."]` | Skip an item: `[-]`, it will not be done. |
+| `humle plan edit ID "text"` | Change an item's text. |
+| `humle plan rm ID` | Delete an item. |
 | `humle plan next` | Take the first open item (Plan, then Found, then Bugs), or print `nothing open`. |
 | `humle ui [--port N] [--ensure]` | Serve the live view (default port 6001); `--ensure` starts it in the background unless it already runs. |
 | `humle watch` | Keep the feed updated with file changes and commits made between calls. |

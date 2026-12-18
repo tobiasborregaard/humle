@@ -28,7 +28,7 @@ its own:
 - Sections, in this order: `Plan`, `Found` (follow-up work found on the way),
   `Bugs` (bugs to fix later). Unknown sections are kept as they are.
 - Item: `- [S] #ID text[ @owner][ (by name)][ — note]`
-  - `S`: ` ` todo, `~` doing (taken), `x` done.
+  - `S`: ` ` todo, `~` doing (taken), `x` done, `-` skipped (will not be done).
   - `#ID`: integer unique across the file; new items get max+1.
   - `@owner`: who took it (set by take/next/done). `(by name)`: who added it
     (set for Found/Bugs). ` — note` (em dash): result note from `done`.
@@ -80,3 +80,11 @@ whole; hidden when there is no plan. Read-only.
 item, ticks with `humle plan done`, files `humle plan add --found/--bug`
 instead of drifting off task, and runs `humle plan next` when finished,
 before `humle agent --done`.
+
+## Editing by hand (added after the first cut)
+
+- CLI: `humle plan skip ID [--note]`, `humle plan edit ID "text"`, `humle plan rm ID`;
+  `drop` reopens a skipped item. Skipped items are not open and do not count in progress.
+- Live view: `POST /humle-plan?root=&op=add|edit|todo|done|skip|rm&id=&text=&section=`
+  (same-origin only, like clear); the panel's checkbox toggles done/todo, hover
+  buttons edit / skip / delete, each section has an add box. Changes are written as `you`.

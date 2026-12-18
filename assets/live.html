@@ -136,7 +136,7 @@
   .psec > h4 .n { margin-left: auto; letter-spacing: 0; }
   .psec > h4 .tw { display: inline-block; width: 8px; transition: transform .15s; }
   .psec.closed > h4 .tw { transform: rotate(-90deg); }
-  .psec.closed > ul { display: none; }
+  .psec.closed > ul, .psec.closed > .padd { display: none; }
   .psec ul { list-style: none; margin: 0; padding: 0; }
   .pi { display: grid; grid-template-columns: 14px auto 1fr; gap: 3px 7px; align-items: start; padding: 5px 12px 5px 12px; border-left: 2px solid transparent; }
   .pi .cb { width: 12px; height: 12px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 3px; display: grid; place-items: center; }
@@ -154,6 +154,21 @@
   .pi.done .cb { border-color: var(--sage); background: rgb(143 168 118 / .2); }
   .pi.done .cb::after { content: ""; width: 3px; height: 6px; margin-top: -2px; border: solid var(--sage); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .pi.changed { animation: pchanged 1.8s ease-out; }
+  .pi { position: relative; }
+  .pi .cb { cursor: pointer; }
+  .pi .cb:hover { border-color: var(--honey); }
+  .pi.skipped { opacity: .45; }
+  .pi.skipped .tx { text-decoration: line-through; text-decoration-style: dashed; }
+  .pi.skipped .cb { border-style: dashed; }
+  .pi.skipped .cb::after { content: ""; width: 6px; height: 1.5px; background: var(--muted); }
+  .pi .acts { position: absolute; top: 3px; right: 6px; display: none; gap: 2px; background: rgb(30 29 25 / .95); border-radius: 4px; }
+  .pi:hover .acts { display: flex; }
+  .pi .acts button, .padd button { all: unset; cursor: pointer; padding: 1px 5px; font: 11px var(--mono); color: var(--muted); border-radius: 3px; }
+  .pi .acts button:hover, .padd button:hover { color: var(--honey); background: rgb(242 165 22 / .12); }
+  .pi input.ed, .padd input { min-width: 0; width: 100%; box-sizing: border-box; background: #23221e; color: var(--text); border: 1px solid var(--honey); border-radius: 3px; font: inherit; padding: 1px 4px; outline: none; }
+  .padd { display: flex; padding: 2px 12px 4px 33px; }
+  .padd input { border-color: var(--line); }
+  .padd input:focus { border-color: var(--honey); }
   @keyframes pchanged { from { background: rgb(242 165 22 / .32); box-shadow: inset 2px 0 0 var(--honey); } }
   .psec .none { padding: 2px 14px 4px 33px; color: var(--muted); font: 11px var(--mono); opacity: .6; }
   /* collapsed: a thin strip with the progress */
@@ -847,13 +862,52 @@ async function loadRepo(repo) {
 }
 
 
-/* ================= plan board (/humle-plan.json, read-only) ================= */
+/* ================= plan board (/humle-plan.json; edits POST /humle-plan) ================= */
 const PLAN = { key: "", json: "", data: null, states: new Map(), closed: new Set(JSON.parse(localStorage.getItem("humle.plan.closed") ?? "[]")), busy: false };
 const planMin = (on) => { document.body.classList.toggle("planmin", on); localStorage.setItem("humle.plan.min", on ? "1" : ""); };
 planMin(localStorage.getItem("humle.plan.min") === "1");
 $("pmin").onclick = () => planMin(true);
 $("pmini").onclick = () => planMin(false);
+/** Sends one change to the board (written as "you") and reloads it. */
+async function planOp(op, params = {}) {
+  try {
+    const q = new URLSearchParams({ root: PLAN.repo ?? "", op, ...params });
+    const res = await fetch(`/humle-plan?${q}`, { method: "POST" });
+    if (!res.ok) alert(`plan: ${await res.text()}`);
+  } catch (err) { alert(`plan: ${err}`); }
+  PLAN.editing = false; PLAN.json = ""; PLAN.key = "";
+  if (PLAN.repo) { PLAN.busy = false; pollPlan(PLAN.repo); }
+}
+/** Swaps an element for a text box; Enter calls `done(text)`, Esc or leaving cancels. */
+function planInput(el, value, done) {
+  PLAN.editing = true;
+  const box = document.createElement("input");
+  box.className = "ed"; box.value = value;
+  el.replaceWith(box); box.focus(); box.select();
+  let over = false;
+  const finish = (save) => { if (over) return; over = true; if (save && box.value.trim() && box.value !== value) done(box.value.trim()); else { PLAN.editing = false; PLAN.key = ""; renderPlan(); } };
+  box.onkeydown = (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+  box.onblur = () => finish(true);
+}
+$("planbody").onkeydown = (e) => {
+  const add = e.target.closest(".padd input"); if (!add || e.key !== "Enter" || !add.value.trim()) return;
+  planOp("add", { section: add.dataset.sec, text: add.value.trim() });
+};
+$("planbody").addEventListener("focusin", (e) => { if (e.target.closest(".padd input")) PLAN.editing = true; });
+$("planbody").addEventListener("focusout", (e) => { if (e.target.closest(".padd input") && !e.target.value) { PLAN.editing = false; PLAN.key = ""; setTimeout(renderPlan, 0); } });
 $("planbody").onclick = (e) => {
+  const li = e.target.closest(".pi[data-id]");
+  if (li) {
+    const id = li.dataset.id, st = li.dataset.st, act = e.target.closest("[data-act]")?.dataset.act;
+    if (e.target.closest(".cb")) return planOp(st === "done" || st === "skipped" ? "todo" : "done", { id });
+    if (act === "edit" || (e.detail === 2 && e.target.closest(".tx"))) {
+      const tx = li.querySelector(".tx");
+      return planInput(tx, tx.textContent, (text) => planOp("edit", { id, text }));
+    }
+    if (act === "skip") return planOp(st === "skipped" ? "todo" : "skip", { id });
+    if (act === "rm") { if (confirm(`Delete #${id}?`)) planOp("rm", { id }); return; }
+    return;
+  }
   const h = e.target.closest("h4.fold"); if (!h) return;
   const name = h.dataset.sec, sec = h.parentElement;
   sec.classList.toggle("closed") ? PLAN.closed.add(name) : PLAN.closed.delete(name);
@@ -888,11 +942,11 @@ function showPlan(data) {
 function renderPlan() {
   const d = PLAN.data; if (!d) return;
   const key = PLAN.json + "|" + [...S.agentColor].join();
-  if (key === PLAN.key) return;
+  if (key === PLAN.key || PLAN.editing) return;
   PLAN.key = key;
   const order = ["Plan", "Found", "Bugs"];
   const secs = [...d.sections].sort((a, b) => (order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9));
-  const plan = d.sections.find((s) => s.name === "Plan")?.items ?? [];
+  const plan = (d.sections.find((s) => s.name === "Plan")?.items ?? []).filter((i) => i.state !== "skipped");
   const done = plan.filter((i) => i.state === "done").length, doing = plan.filter((i) => i.state === "doing").length;
   const pct = plan.length ? Math.round((100 * done) / plan.length) : 0;
   $("ptitle").textContent = d.title || "Plan";
@@ -903,21 +957,22 @@ function renderPlan() {
   const prev = PLAN.states, first = prev.size === 0;
   PLAN.states = new Map();
   const row = (it) => {
-    const st = ["todo", "doing", "done"].includes(it.state) ? it.state : "todo";
+    const st = ["todo", "doing", "done", "skipped"].includes(it.state) ? it.state : "todo";
     const id = String(it.id);
     PLAN.states.set(id, st);
     const changed = !first && prev.get(id) !== st;
     const owner = it.owner ? `<span class="chip" style="--c:${agentHue(it.owner)}">${icon(it.owner, 11)}${esc(shownName(it.owner))}</span>` : "";
     const by = it.by ? `<span>by ${esc(shownName(it.by))}</span>` : "";
-    return `<li class="pi ${st}${changed ? " changed" : ""}" title="${esc(st)}"><span class="cb"></span><span class="id">#${esc(id)}</span><span class="tx">${esc(it.text ?? "")}</span>`
+    return `<li class="pi ${st}${changed ? " changed" : ""}" data-id="${esc(id)}" data-st="${esc(st)}" title="${esc(st)}"><span class="cb" title="${st === "done" || st === "skipped" ? "reopen" : "mark done"}"></span><span class="acts"><button data-act="edit" title="Edit the text (or double-click it)">✎</button><button data-act="skip" title="${st === "skipped" ? "Unskip" : "Skip: will not be done"}">${st === "skipped" ? "↺" : "⤼"}</button><button data-act="rm" title="Delete">✕</button></span><span class="id">#${esc(id)}</span><span class="tx">${esc(it.text ?? "")}</span>`
       + (owner || by ? `<span class="meta">${owner}${by}</span>` : "")
       + (it.note ? `<span class="note">${esc(it.note)}</span>` : "") + `</li>`;
   };
   $("planbody").innerHTML = secs.map((s) => {
     const items = s.items ?? [], fold = s.name !== "Plan";
-    const open = items.filter((i) => i.state !== "done").length;
+    const open = items.filter((i) => i.state === "todo" || i.state === "doing").length;
     return `<section class="psec${fold && PLAN.closed.has(s.name) ? " closed" : ""}"><h4 class="${fold ? "fold" : ""}" data-sec="${esc(s.name)}">${fold ? `<span class="tw">▾</span>` : ""}${esc(s.name)}<span class="n">${fold ? `${open}${open !== items.length ? `/${items.length}` : ""}` : ""}</span></h4>`
-      + (items.length ? `<ul>${items.map(row).join("")}</ul>` : `<ul><li class="none">nothing yet</li></ul>`) + `</section>`;
+      + (items.length ? `<ul>${items.map(row).join("")}</ul>` : `<ul><li class="none">nothing yet</li></ul>`)
+      + `<div class="padd"><input data-sec="${esc(s.name)}" placeholder="+ add to ${esc(s.name)}" /></div></section>`;
   }).join("");
 }
 
