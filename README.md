@@ -232,6 +232,32 @@ HUMLE_AGENT=tester humle agent tester --task "regression tests"   # subagents pr
 HUMLE_AGENT=tester humle agent --done                              # and sign off at the end
 ```
 
+### Plan board
+
+All agents work from one shared plan, `plan.hml` at the root of the main
+checkout (so every worktree sees the same board). It is plain Markdown with
+three sections, `Plan`, `Found` (follow-up work found on the way) and `Bugs`
+(to fix later), and items like `- [~] #2 Left panel in live.html @ui`. The
+lead writes it before splitting the work; agents claim items, tick them off,
+and file what they stumble on instead of drifting off task. An agent that
+finishes takes the next open item:
+
+```bash
+humle plan new "login rewrite" <<'EOF'        # one task per line; --force appends to an open board
+Parse the new token format
+Left panel in live.html
+EOF
+humle plan                                    # print the board
+humle plan take 2                             # claim #2 (doing, owner = this agent)
+humle plan done 2 --note "merged in a1b2c3"   # tick it, prints the next open item
+humle plan add "write the changelog"          # add to Plan (--found / --bug for the other sections)
+humle plan drop 2                             # hand it back
+humle plan next                               # take the first open item, or "nothing open"
+```
+
+Writes are locked, so several agents can update the board at once, and hand
+edits to `plan.hml` are fine. The skill tells agents to work this way.
+
 ### Live view
 
 Every humle call, plus every `Read`/`Edit`/`Write` once the hooks are in, feeds
@@ -241,7 +267,10 @@ events such as commits. When code is inserted, by `humle edit`,
 `replace`/`insert` or Claude's own `Edit`/`Write`, a short popup with the new
 lines and their line numbers hangs below the file for a few seconds
 (secret-looking values hidden, never for `.env` files; the `code` checkbox
-turns it off). Git worktrees of a repo share its graph, their agents
+turns it off). When the repo has a `plan.hml`, the plan board shows in a
+collapsible panel on the left: a progress bar, checkbox rows with owner chips
+in each agent's colour, items in progress highlighted, and Found/Bugs folded
+with counts. Git worktrees of a repo share its graph, their agents
 labelled `name ⎇ worktree`. The view stays on one repo: pick it in the
 project menu (or open `/?project=<repo path>`), or leave it on auto, which
 moves to another repo only after the shown one has been quiet for 45 s; a

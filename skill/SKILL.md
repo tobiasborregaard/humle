@@ -1,6 +1,6 @@
 ---
 name: humle
-description: Token-efficient code understanding, editing and checking with the `humle` CLI (Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`humle check`), work split across several agents (`humle agent`), and any work that touches .env / secrets (names only, never values).
+description: Token-efficient code understanding, editing and checking with the `humle` CLI (Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig), plus habits that save tokens. Use it BEFORE reading whole files: orienting in a repo, "how does X work", "where is Y", "what uses Z", reviewing unfamiliar code, changing a whole function or class, type checking / linting after changes (`humle check`), work split across several agents (`humle agent`, plan board `humle plan`), and any work that touches .env / secrets (names only, never values).
 ---
 
 # humle: structure first, bodies second
@@ -187,7 +187,7 @@ Subagents share their parent's session id, so a subagent puts
 calls: start each command with `cd <repo> &&`. An agent's LAST command is
 `HUMLE_AGENT=<name> humle agent --done` (main session: `humle agent --done`), so it
 leaves the live view instead of hanging there. When you spawn subagents, put
-these three rules and their name in their prompt.
+these rules (prefix, `cd`, plan board, `--done`) and their name in their prompt.
 
 `humle agent --prune` clears agents idle for 2+ minutes (`--idle MIN`); the view
 has a "clear idle" button, and drops agents idle for 10 minutes by itself.
@@ -195,6 +195,30 @@ has a "clear idle" button, and drops agents idle for 10 minutes by itself.
 Pick a short role-like name (explorer, reviewer, tester, fixer, planner,
 docs...): the name picks the agent's icon. `humle agent` without a name prints
 the current one.
+
+### Plan board
+
+Multi-agent work runs from ONE plan, `plan.hml` in the main checkout (shared
+by all worktrees, shown on the left of the live view). The lead writes it
+BEFORE splitting the work, one task per line:
+
+```bash
+humle plan new "login rewrite" <<'EOF'
+Parse the new token format
+Left panel in live.html
+EOF
+humle plan                                  # the board: #2 [~] text @owner
+humle plan take 2                           # claim your item
+humle plan done 2 --note "merged in a1b2c3" # tick it; prints the next open item
+humle plan add --found "refs misses macros" # follow-up work found on the way
+humle plan add --bug "check --changed ignores renames"   # bug for later
+humle plan next                             # take the first open item
+```
+
+Every agent `take`s its item and ticks it with `done`. Something off task?
+`plan add --found`/`--bug` it and stay on task. Finished: `humle plan next`,
+do that item, repeat until `nothing open`, then `humle agent --done`.
+`humle plan drop ID` hands an item back.
 
 ## Saving tokens in general
 
