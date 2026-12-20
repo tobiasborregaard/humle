@@ -539,6 +539,7 @@ function tick() {
     s.vx += x * f; s.vy += y * f; t.vx -= x * f; t.vy -= y * f;
   }
   for (const n of nodes) {
+    if (n === S.drag?.node) { n.x = S.drag.wx; n.y = S.drag.wy; n.vx = n.vy = 0; continue; } // held by the pointer
     n.vx -= n.x * 0.004 * a; n.vy -= n.y * 0.004 * a;
     const m = n.mob;
     n.x += Math.max(-40, Math.min(40, n.vx * m)); n.y += Math.max(-40, Math.min(40, n.vy * m));
@@ -1038,6 +1039,7 @@ function draw(t) {
   if (R.lost) recoverRenderer();
   const dpr = window.devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
   for (const c of [glCanvas, labelCanvas]) if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  if (S.drag) dragFrame();
   if (S.alpha > 0) { tick(); tick(); }
   if (S.camTo) {
     const k = 0.08;
@@ -1164,13 +1166,15 @@ function draw(t) {
 }
 
 /* ================= input ================= */
-let drag = null;
-stage.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, cx: S.cam.x, cy: S.cam.y }; stage.classList.add("drag"); stage.setPointerCapture(e.pointerId); S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000; });
-stage.addEventListener("pointerup", () => { drag = null; stage.classList.remove("drag"); });
-stage.addEventListener("pointermove", (e) => {
-  if (drag) { S.cam.x = drag.cx - (e.clientX - drag.x) / S.cam.z; S.cam.y = drag.cy - (e.clientY - drag.y) / S.cam.z; return; }
-  const rect = stage.getBoundingClientRect(), w = rect.width, h = rect.height;
-  const wx = (e.clientX - rect.left - w / 2) / S.cam.z + S.cam.x, wy = (e.clientY - rect.top - h / 2) / S.cam.z + S.cam.y;
+const DRAG_PX = 4; // movement before a press on a node counts as a drag, not a click
+/** Screen (client) point -> world point. */
+function toWorld(cx, cy) {
+  const rect = stage.getBoundingClientRect();
+  return { x: (cx - rect.left - rect.width / 2) / S.cam.z + S.cam.x, y: (cy - rect.top - rect.height / 2) / S.cam.z + S.cam.y };
+}
+/** The shown node under a screen point, or null. */
+function nodeAt(cx, cy) {
+  const { x: wx, y: wy } = toWorld(cx, cy);
   const vis = visibleNodes();
   let best = null, bd = Infinity;
   for (const n of S.nodes.values()) {
@@ -1178,12 +1182,71 @@ stage.addEventListener("pointermove", (e) => {
     const d = Math.hypot(n.x - wx, n.y - wy);
     if (d < bd && d < Math.max(n.r + 4, 10 / S.cam.z)) { bd = d; best = n; }
   }
-  S.hover = best?.id ?? null;
+  return best;
+}
+function showTip(n, cx, cy) {
   const tip = $("tip");
-  if (best) { tip.style.display = "block"; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 12 + "px"; tip.textContent = best.id + ` · ${S.adj.get(best.id)?.size ?? 0} links`; }
+  if (n) { tip.style.display = "block"; tip.style.left = cx + 14 + "px"; tip.style.top = cy + 12 + "px"; tip.textContent = n.id + ` · ${S.adj.get(n.id)?.size ?? 0} links`; }
   else tip.style.display = "none";
+}
+/** Per frame while a node is held: it follows the pointer (also when the
+ * camera zooms under it), the layout stays warm so its links pull the
+ * neighbours along, and nothing moves the camera. */
+function dragFrame() {
+  const d = S.drag;
+  if (S.nodes.get(d.node.id) !== d.node) { endDrag(); return; } // graph swapped under us
+  S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000;
+  if (!d.moved) return;
+  const p = toWorld(d.px, d.py);
+  d.wx = p.x + d.ox; d.wy = p.y + d.oy;
+  S.alpha = Math.max(S.alpha, 0.25);
+}
+function endDrag() {
+  const d = S.drag;
+  if (!d) return;
+  S.drag = null;
+  if (d.moved) { d.node.vx = d.node.vy = 0; S.alpha = Math.max(S.alpha, 0.2); } // let go: settles back into the layout
+}
+function setCursor(e) { stage.style.cursor = S.drag || pan ? "" : nodeAt(e.clientX, e.clientY) ? "pointer" : ""; }
+
+let pan = null;
+stage.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  stage.setPointerCapture(e.pointerId); stage.classList.add("drag");
+  S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000;
+  const n = nodeAt(e.clientX, e.clientY);
+  if (n) {
+    const p = toWorld(e.clientX, e.clientY);
+    S.drag = { node: n, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, ox: n.x - p.x, oy: n.y - p.y, wx: n.x, wy: n.y, moved: false };
+  } else pan = { x: e.clientX, y: e.clientY, cx: S.cam.x, cy: S.cam.y };
+  stage.style.cursor = "";
 });
-stage.addEventListener("pointerleave", () => { S.hover = null; $("tip").style.display = "none"; });
+const release = (e) => { pan = null; endDrag(); stage.classList.remove("drag"); if (e.clientX !== undefined) setCursor(e); };
+stage.addEventListener("pointerup", release);
+stage.addEventListener("pointercancel", release);
+stage.addEventListener("pointermove", (e) => {
+  if (pan) { S.cam.x = pan.cx - (e.clientX - pan.x) / S.cam.z; S.cam.y = pan.cy - (e.clientY - pan.y) / S.cam.z; return; }
+  const d = S.drag;
+  if (d) {
+    d.px = e.clientX; d.py = e.clientY;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_PX) {
+      d.moved = true;
+      // wake the held node's neighbourhood: settled files barely move otherwise
+      for (const id of S.adj.get(d.node.id) ?? []) {
+        const m = S.nodes.get(id); if (!m) continue;
+        m.mob = 1;
+        for (const id2 of S.adj.get(id) ?? []) { const m2 = S.nodes.get(id2); if (m2 && m2.mob < 0.5) m2.mob = 0.5; }
+      }
+    }
+    S.hover = d.node.id; showTip(d.node, e.clientX, e.clientY);
+    return;
+  }
+  const best = nodeAt(e.clientX, e.clientY);
+  S.hover = best?.id ?? null;
+  stage.style.cursor = best ? "pointer" : "";
+  showTip(best, e.clientX, e.clientY);
+});
+stage.addEventListener("pointerleave", () => { if (S.drag || pan) return; S.hover = null; $("tip").style.display = "none"; });
 stage.addEventListener("wheel", (e) => {
   e.preventDefault();
   const rect = stage.getBoundingClientRect();
