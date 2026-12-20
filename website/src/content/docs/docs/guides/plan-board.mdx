@@ -1,0 +1,70 @@
+---
+title: Plan board
+description: One shared plan for all agents in plan.hml. The lead writes it, agents take and tick items and file what they find, and you follow and steer it from the left panel of the live view.
+---
+import Shot from '../../../../components/Shot.astro';
+
+When several agents share a job, they work from **one plan**: `plan.hml` at the root of the repo. The lead writes it before splitting the work. Each agent takes an item, ticks it off when done, and files side findings and bugs on the board instead of drifting off task. An agent that finishes its own item takes the next open one, until nothing is left.
+
+The board shows on the left of the [live view](/docs/guides/live-view/), and you can steer it from there.
+
+<Shot name="plan-board" alt="The plan board in the live view: a progress bar, done items struck through with their owner and note, two items in progress highlighted, a skipped item, and Found and Bugs sections with add boxes" caption="Two items done, two in progress, one skipped, and a finding and a bug filed by the agents." />
+
+## Commands
+
+All agents work from one shared plan, `plan.hml` at the root of the main checkout, so every worktree sees the same board. The lead writes it before splitting the work. Agents claim items, tick them off, and file what they stumble on instead of drifting off task. An agent that finishes its own item takes the next open one.
+
+```sh
+humle plan new "login rewrite" <<'EOF'        # one task per line
+Parse the new token format
+Left panel in live.html
+EOF
+humle plan                                    # print the board
+humle plan take 2                             # claim #2: doing, owner = this agent
+humle plan done 2 --note "merged in a1b2c3"   # tick it; prints the next open item
+humle plan add --found "refs misses names in macros"      # follow-up work
+humle plan add --bug "check --changed ignores renamed files"  # a bug for later
+humle plan next                               # take the first open item, or "nothing open"
+```
+
+`plan.hml` is plain Markdown with three sections: **Plan**, **Found** (follow-up work found on the way) and **Bugs** (to fix later).
+
+```md
+# Plan board for login rewrite
+
+## Plan
+- [x] #1 Parse the new token format @core — merged in a1b2c3
+- [~] #2 Left panel in live.html @ui
+- [ ] #3 Document `humle plan` in SKILL.md
+
+## Found
+- [ ] #4 refs misses names in macros (by tester)
+
+## Bugs
+- [ ] #5 check --changed ignores renamed files (by core)
+```
+
+`[ ]` is open, `[~]` taken, `[x]` done, `[-]` skipped; `@owner` is who took it, `(by name)` who added it, and the text after `—` is the note from `done`. Writes are locked, so several agents can update the board at once, and you can edit the file by hand: items without an `#ID` get one on the next write. `humle plan new` refuses while a board has open items unless you pass `--force`, which appends the new tasks and keeps the old ones.
+
+## Steering it yourself
+
+The board is yours as much as the agents'. In the live view:
+
+- **Click a checkbox** to tick an item off, or to reopen a done or skipped one.
+- **Hover a row** to edit its text (or double-click the text), skip it, or delete it.
+- **Type into a section's add box** and press Enter to add an item (marked `by you`).
+
+The same from the command line:
+
+```sh
+humle plan skip 6 --note "not needed after #3"   # [-]: will not be done
+humle plan edit 5 "Document the token format in the README"
+humle plan rm 7
+humle plan drop 6                                # reopen it (or hand a taken item back)
+```
+
+A skipped item is not open: `humle plan next` passes it by, and it does not count in the progress bar. Agents read the board again before they take their next item, so your changes steer what they do next.
+
+## In the skill
+
+The [humle skill](/docs/guides/claude-code/) tells Claude to outline one plan with `humle plan new` before splitting work, to put the plan rules in every subagent's prompt, and to run `humle plan next` when an agent finishes. `plan.hml` is local working state: add it to `.gitignore` (with `plan.hml.lock` and `plan.hml.tmp`) unless you want the board in your history.

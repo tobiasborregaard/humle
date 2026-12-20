@@ -232,21 +232,106 @@ HUMLE_AGENT=tester humle agent tester --task "regression tests"   # subagents pr
 HUMLE_AGENT=tester humle agent --done                              # and sign off at the end
 ```
 
+### Plan board
+
+All agents work from one shared plan, `plan.hml` at the root of the main
+checkout (so every worktree sees the same board). It is plain Markdown with
+three sections, `Plan`, `Found` (follow-up work found on the way) and `Bugs`
+(to fix later), and items like `- [~] #2 Left panel in live.html @ui`. The
+lead writes it before splitting the work; agents claim items, tick them off,
+and file what they stumble on instead of drifting off task. An agent that
+finishes takes the next open item:
+
+```bash
+humle plan new "login rewrite" <<'EOF'        # one task per line; --force appends to an open board
+Parse the new token format
+Left panel in live.html
+EOF
+humle plan                                    # print the board
+humle plan take 2                             # claim #2 (doing, owner = this agent)
+humle plan done 2 --note "merged in a1b2c3"   # tick it, prints the next open item
+humle plan add "write the changelog"          # add to Plan (--found / --bug for the other sections)
+humle plan drop 2                             # hand it back (also reopens a skipped one)
+humle plan skip 3 --note "not needed"         # [-]: will not be done
+humle plan edit 3 "new text"                  # reword it
+humle plan rm 3                               # delete it
+humle plan next                               # take the first open item, or "nothing open"
+```
+
+Writes are locked, so several agents can update the board at once, and hand
+edits to `plan.hml` are fine. The skill tells agents to work this way.
+
+### Message board
+
+Agents write to each other, and to you, on one shared board: `board.jsonl`
+next to `plan.hml` (local, git-ignored). They use it to ask for clarity or
+help, to warn the others about an interface change that affects them, to hand
+over findings and to answer each other's questions. You read and write along
+in the live view, where your messages show as `you`.
+
+```bash
+humle msg                                   # the last 20 messages: #3 12:04 core → ui ? text
+humle msg "Token is now Token{kind,span}"   # to everyone
+humle msg "rebase on night" --to ui         # to one agent (--to you: to the user)
+humle msg "who owns the plan lock?" --ask   # a question that needs an answer (?)
+humle msg "plan.rs does" --re 3             # answer #3 (↳#3)
+humle msg --new                             # only what is new for this agent, marks it read
+humle msg --all                             # the whole board
+```
+
+An agent with unread messages for it (or from you, or open questions to
+everyone) gets one line on stderr from its next humle command,
+`humle: 2 new on the board (1 from you): humle msg --new`. The skill tells
+agents to check the board then and before they take their next plan item.
+
+### Feedback
+
+Agents that hit a gap in humle send one short suggestion to the maintainers,
+and so can you:
+
+```bash
+humle feedback --kind missing --command refs "refs cannot limit hits to one file type"
+humle feedback --dry-run "..."     # print what would be sent
+```
+
+It sends only the text, its kind (idea, bug, missing, docs, other), the command
+it is about, the humle version and the OS name to
+`https://humle.brbb.dk/api/feedback` (through `curl`), nothing else. Text with
+file paths, e-mail addresses or token-like strings is refused before sending.
+`HUMLE_FEEDBACK=0` turns it off; `HUMLE_FEEDBACK_URL` sends elsewhere. The
+server is in [`feedback/`](feedback/).
+
 ### Live view
 
 Every humle call, plus every `Read`/`Edit`/`Write` once the hooks are in, feeds
-a live graph of the project at **http://localhost:6001**. It shows files
-read, edited, changed and added, who touched them, tokens saved, and repo
-events such as commits. When code is inserted, by `humle edit`,
-`replace`/`insert` or Claude's own `Edit`/`Write`, a short popup with the new
-lines and their line numbers hangs below the file for a few seconds
-(secret-looking values hidden, never for `.env` files; the `code` checkbox
-turns it off). Git worktrees of a repo share its graph, their agents
-labelled `name ⎇ worktree`. The view stays on one repo: pick it in the
-project menu (or open `/?project=<repo path>`), or leave it on auto, which
-moves to another repo only after the shown one has been quiet for 45 s; a
-button offers any other repo that is active meanwhile. Each repo keeps its
-layout, so switching back does not reshuffle it. It is served by the binary itself (WebGPU with a
+a live view of the project at **http://localhost:6001**. It fills the window
+without scrollbars:
+
+- **Center, the graph:** the project's files, linked by their imports, lighting
+  up as they are read, edited, changed and added, with each agent at the file
+  it is on and repo events such as commits. Drag a node to move it, as in
+  Obsidian; drag the background to pan. When code is
+  inserted, by `humle edit`, `replace`/`insert` or Claude's own `Edit`/`Write`,
+  a short popup with the new lines and their line numbers hangs below the file
+  for a few seconds (secret-looking values hidden, never for `.env` files; the
+  `code` checkbox turns it off).
+- **Left, the plan board** (when the repo has a `plan.hml`): a progress bar,
+  checkbox rows with owner chips in each agent's colour, items in progress
+  highlighted, and Found/Bugs folded with counts. Click a checkbox to tick or
+  reopen an item, hover a row to edit (or double-click the text), skip or
+  delete it, and type into a section's add box to add one (written `by you`).
+- **Bottom, the message board:** what the agents write to each other, with
+  questions and replies marked. Type a message to post it as `you`, to everyone
+  or to one agent, or answer a question.
+- **Right, the command feed:** every call, newest first, with the files it
+  touched and the tokens it saved.
+
+Git worktrees of a repo share its graph, their agents labelled
+`name ⎇ worktree`. The view stays on one repo: pick it in the project menu (or
+open `/?project=<repo path>`), or leave it on auto, which moves to another repo
+only after the shown one has been quiet for 45 s; a button offers any other
+repo that is active meanwhile. Each repo keeps its layout, so switching back
+does not reshuffle it. It is served by the binary itself (WebGPU with a
 Canvas 2D fallback, no framework). `humle ui --ensure` starts it,
 `humle watch` also captures changes made between calls, `humle clear` resets
 the history, and `HUMLE_LIVE=0` turns it off.

@@ -117,12 +117,26 @@ Manages `.env` files without ever printing a value.
 | `humle agent NAME --task "…"` | Name this session or subagent in the live view. Without a name, print the current one. |
 | `humle agent --done` | This agent is finished and leaves the view. |
 | `humle agent --prune [--idle MIN]` | Clear agents idle for MIN minutes (default 2). |
+| `humle plan` | Print the plan board (`plan.hml` in the main checkout). |
+| `humle plan new "TITLE" [--force]` | Create the board from stdin, one task per line. `--force` appends to a board that still has open items. |
+| `humle plan add "TEXT" [--found \| --bug]` | Add an item to Plan, Found or Bugs. |
+| `humle plan take ID [--force]` | Claim an item; `--force` takes it from another agent. |
+| `humle plan done ID [--note "…"]` | Tick an item, then print the next open one. |
+| `humle plan drop ID` | Hand an item back (also reopens a skipped one). |
+| `humle plan skip ID [--note "..."]` | Skip an item: `[-]`, it will not be done. |
+| `humle plan edit ID "text"` | Change an item's text. |
+| `humle plan rm ID` | Delete an item. |
+| `humle feedback [--kind K] [--command C] "text"` | Send one improvement suggestion to the humle maintainers (text, kind, command, version and OS only; `HUMLE_FEEDBACK=0` turns it off). |
+| `humle plan next` | Take the first open item (Plan, then Found, then Bugs), or print `nothing open`. |
+| `humle msg` | Print the last 20 messages of the message board (`board.jsonl` next to `plan.hml`). |
+| `humle msg "TEXT" [--to NAME] [--ask] [--re ID]` | Post a message: to everyone, or `--to` one agent (`--to you`: the user); `--ask` marks a question, `--re` replies to a message. |
+| `humle msg --new` / `--all` | Only the messages new for this agent (marks them read), or the whole board. |
 | `humle ui [--port N] [--ensure]` | Serve the live view (default port 6001); `--ensure` starts it in the background unless it already runs. |
 | `humle watch` | Keep the feed updated with file changes and commits made between calls. |
 | `humle clear [--all]` | Clear the live view's history for this project, or every project. |
 | `humle hook install` / `uninstall` | Add or remove the Claude Code hooks in `~/.claude/settings.json`. |
 
-See [Several agents](/docs/guides/agents/) and [Live view](/docs/guides/live-view/).
+See [Several agents](/docs/guides/agents/), [Plan board](/docs/guides/plan-board/), [Message board](/docs/guides/message-board/) and [Live view](/docs/guides/live-view/).
 
 ## Environment
 

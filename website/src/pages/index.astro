@@ -54,7 +54,7 @@ const features = [
 	{
 		icon: '<circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 2.2-5.5 5-5.5s5 2.5 5 5.5M13.5 15.2c.9-.8 2.1-1.2 3.5-1.2 2.5 0 4 2 4 4.5"/>',
 		title: 'Several agents, one picture',
-		text: '<code>humle agent</code> gives each subagent a name and a task, so the live view shows who works where, across git worktrees too, and drops them when they sign off.',
+		text: '<code>humle agent</code> gives each subagent a name and a task, so the live view shows who works where, across git worktrees too. <code>humle plan</code> gives them <a href="/docs/guides/plan-board/">one shared plan board</a> to take, tick and add to, and <code>humle msg</code> <a href="/docs/guides/message-board/">a message board</a> to ask each other, and you, for help.',
 	},
 	{
 		icon: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13l-1.5 2L9 17M15 13l1.5 2-1.5 2"/>',
@@ -296,10 +296,11 @@ syntax ok</span>
 						<figcaption class="border-t border-night-line px-4 py-2.5 text-xs text-moon-mute">Seven agents at work on one repo: C, Java and C# support, the release pipeline and this website, at the same time.</figcaption>
 					</figure>
 				)}
-				<div class="mt-6 grid gap-4 md:grid-cols-3">
+				<div class="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
 					<div class="card text-sm"><h3 class="text-base font-semibold">Who works where</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2"><code>humle agent tester --task "regression tests"</code> names a subagent. Worktrees of a repo share its graph.</p></div>
 					<div class="card text-sm"><h3 class="text-base font-semibold">The code, as it lands</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2">Inserted lines pop up under their file for a few seconds, with line numbers. Secret-looking values are hidden.</p></div>
 					<div class="card text-sm"><h3 class="text-base font-semibold">Tokens saved</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2">Each call is compared with reading the files it answered for, so you see what the session did not spend.</p></div>
+					<div class="card text-sm"><h3 class="text-base font-semibold">The plan, ticked live</h3><p class="mt-1.5 text-ink-2 dark:text-moon-2">The plan board sits on the left: progress, who has what, and what they found. Tick, skip, edit or add items from there. <a href="/docs/guides/plan-board/">More</a></p></div>
 				</div>
 				<a class="btn btn-ghost mt-6" href="/docs/guides/live-view/">More about the live view</a>
 			</div>
@@ -310,7 +311,7 @@ syntax ok</span>
 			<div class="wrap grid gap-10 lg:grid-cols-2">
 				<div class="min-w-0">
 					<p class="eyebrow">Languages</p>
-					<h2 class="h2 mt-2">Eight languages, one set of commands</h2>
+					<h2 class="h2 mt-2">Twelve languages, one set of commands</h2>
 					<p class="lead mt-4">Every language gets map, outline, show, refs, deps, syntax-checked edits and <code>check</code> with its usual tools. Files are walked in parallel and <code>.gitignore</code> is honoured.</p>
 					<ul class="mt-6 flex flex-wrap gap-2" aria-label="Supported languages">
 						{languages.map(([l, extra]) => <li class="chip gap-1.5 px-3 py-1 text-sm"><b class="text-ink dark:text-moon">{l}</b>{extra && <span class="text-mute dark:text-moon-mute">{extra}</span>}</li>)}

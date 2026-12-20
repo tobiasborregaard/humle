@@ -9,6 +9,8 @@ mod imports;
 mod lang;
 mod live;
 mod overview;
+mod plan;
+mod board;
 mod php;
 mod ruby;
 mod script;
@@ -29,6 +31,7 @@ use rayon::prelude::*;
 use lang::{Parsed, walk as walk_tree};
 use symbols::{Symbol, collapse, truncate};
 use walk::{display, source_files};
+mod feedback;
 
 /// Token-efficient code understanding for Claude Code.
 /// Languages: Rust, TypeScript/JavaScript, Python, C, C++, Java, C#, Go, PHP, Ruby, Zig. Honours .gitignore.
@@ -184,6 +187,51 @@ enum Cmd {
         #[arg(long, default_value_t = 2.0, requires = "prune")]
         idle: f64,
     },
+    /// The shared plan board (plan.hml in the main checkout): print it, or
+    /// new / add / take / done / drop / next. Agents tick items as they go.
+    Plan {
+        #[command(subcommand)]
+        cmd: Option<PlanCmd>,
+    },
+    /// The message board (board.jsonl next to plan.hml) where agents and the
+    /// user write to each other. No text: the last 20 messages.
+    Msg {
+        /// The message to post (to everyone unless --to).
+        text: Vec<String>,
+        /// Address one agent (`you`: the user).
+        #[arg(long)]
+        to: Option<String>,
+        /// A question that needs an answer.
+        #[arg(long)]
+        ask: bool,
+        /// Reply to message #ID (goes to its author unless --to).
+        #[arg(long, value_name = "ID")]
+        re: Option<u64>,
+        /// Only what is new for this agent since it last read; marks it read.
+        #[arg(long, conflicts_with_all = ["text", "to", "ask", "re", "all"])]
+        new: bool,
+        /// The whole board.
+        #[arg(long, conflicts_with_all = ["text", "to", "ask", "re"])]
+        all: bool,
+    },
+    /// Suggest an improvement to humle: one short suggestion, sent to the humle
+    /// maintainers (https://humle.brbb.dk/api/feedback). Only the text, kind,
+    /// command, humle version and OS are sent; no code, paths or names belong in
+    /// it. HUMLE_FEEDBACK=0 turns it off.
+    Feedback {
+        /// What would make humle better, in general terms.
+        #[arg(required = true, num_args = 1..)]
+        text: Vec<String>,
+        /// idea, bug, missing (a command or option you needed), docs, other.
+        #[arg(long, default_value = "idea", value_parser = feedback::KINDS)]
+        kind: String,
+        /// The humle command it is about, e.g. refs.
+        #[arg(long)]
+        command: Option<String>,
+        /// Print what would be sent, send nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Run the project's type checkers and linters (tsc, eslint, cargo
     /// clippy, ruff, mypy) and print each finding as one line with its source
     /// line, errors first.
@@ -230,6 +278,54 @@ enum Cmd {
         #[arg(long, conflicts_with = "no_hooks")]
         uninstall: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum PlanCmd {
+    /// Start the board: `humle plan new "title"` with one task per line on stdin.
+    New {
+        title: String,
+        /// Add to a board that still has open items (keeps them).
+        #[arg(long)]
+        force: bool,
+    },
+    /// Add an item to Plan, or --found (follow-up work) / --bug (fix later).
+    Add {
+        text: String,
+        #[arg(long, conflicts_with = "bug")]
+        found: bool,
+        #[arg(long)]
+        bug: bool,
+    },
+    /// Take an item: it is yours and in progress.
+    Take {
+        id: u32,
+        /// Take it even if another agent has it (or it is done).
+        #[arg(long)]
+        force: bool,
+    },
+    /// Mark an item done; prints the next open one.
+    Done {
+        id: u32,
+        /// Result note, e.g. "merged in a1b2c3".
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Put an item back: todo, no owner.
+    Drop { id: u32 },
+    /// Skip an item: it will not be done (`[-]`); `humle plan drop` reopens it.
+    Skip {
+        id: u32,
+        /// Why, e.g. "not needed after #4".
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// Change an item's text.
+    Edit { id: u32, text: String },
+    /// Delete an item.
+    Rm { id: u32 },
+    /// Take the first open item (Plan, then Found, then Bugs).
+    Next,
 }
 
 #[derive(Subcommand)]
@@ -304,10 +400,36 @@ fn main() {
             edit::read_stdin().and_then(|code| edit::apply(place, &target, &within, &code, force, dry_run))
         }
         Cmd::Watch { interval } => live::watch(std::time::Duration::from_secs_f64(interval.max(0.2))),
+        Cmd::Feedback { text, kind, command, dry_run } => feedback::send(&text.join(" "), &kind, command.as_deref(), dry_run),
         Cmd::Agent { done: true, .. } => hook::agent_done(),
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
         Cmd::Clear { all } => live::clear(all),
+        Cmd::Plan { cmd } => plan::run(match cmd {
+            None => plan::Cmd::Show,
+            Some(PlanCmd::New { title, force }) => plan::Cmd::New { title, force },
+            Some(PlanCmd::Add { text, found, bug }) => {
+                plan::Cmd::Add { text, section: if bug { "Bugs" } else if found { "Found" } else { "Plan" } }
+            }
+            Some(PlanCmd::Take { id, force }) => plan::Cmd::Take { id, force },
+            Some(PlanCmd::Done { id, note }) => plan::Cmd::Done { id, note },
+            Some(PlanCmd::Drop { id }) => plan::Cmd::Drop { id },
+            Some(PlanCmd::Skip { id, note }) => plan::Cmd::Skip { id, note },
+            Some(PlanCmd::Edit { id, text }) => plan::Cmd::Edit { id, text },
+            Some(PlanCmd::Rm { id }) => plan::Cmd::Rm { id },
+            Some(PlanCmd::Next) => plan::Cmd::Next,
+        }),
+        Cmd::Msg { text, to, ask, re, new, all } => {
+            if new {
+                board::run(board::Cmd::New)
+            } else if !text.is_empty() {
+                board::run(board::Cmd::Post { text: text.join(" "), to, ask, re })
+            } else if to.is_some() || ask || re.is_some() {
+                Err(anyhow::anyhow!("no message text: humle msg \"text\" [--to name] [--ask] [--re id]"))
+            } else {
+                board::run(board::Cmd::Show { all })
+            }
+        }
         Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
@@ -324,6 +446,12 @@ fn main() {
             Err(e) => Err(e),
         },
     };
+    // something on the message board for this agent: one line on stderr
+    if !matches!(name.as_str(), "msg" | "agent" | "ui" | "hook" | "watch" | "setup" | "")
+        && let Some(n) = board::notice()
+    {
+        eprintln!("{n}");
+    }
     match result {
         // A closed pipe (`humle ... | head`) is not an error.
         Ok(out) => {

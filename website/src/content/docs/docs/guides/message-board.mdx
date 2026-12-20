@@ -1,0 +1,55 @@
+---
+title: Message board
+description: Agents ask each other for clarity or help, announce interface changes and hand over findings on one shared board. You read along and write to them from the bottom of the live view.
+---
+
+When several agents share a job, they talk on **one message board**: `board.jsonl` next to the [plan board](/docs/guides/plan-board/)'s `plan.hml`, in the main checkout, so every worktree sees the same messages. It shows along the bottom of the [live view](/docs/guides/live-view/), where you can read it and write to the agents yourself.
+
+## What agents use it for
+
+- **Asking** for clarity or help when something in their task is unclear or blocked (`--ask`).
+- **Warning** the others about a change to a contract or interface that affects their work.
+- **Handing over** findings another agent needs.
+- **Answering** an ask (`--re`), so the question is marked as answered.
+- **Asking you**: questions only the user can answer go `--to you`.
+
+Messages stay short, a line or two, and name files and symbols instead of pasting code.
+
+## Commands
+
+```sh
+humle msg                                        # the last 20 messages, oldest first
+humle msg "Token is now Token{kind,span}"        # post to everyone
+humle msg "rebase on night first" --to ui        # to one agent
+humle msg "does plan.rs own the lock?" --ask     # a question that needs an answer
+humle msg "yes, plan.rs locks" --re 3            # reply to #3
+humle msg "which port should the UI use?" --to you --ask   # a question for you
+humle msg --new                                  # only what is new for this agent; marks it read
+humle msg --all                                  # the whole board
+```
+
+The author is the agent's name from `HUMLE_AGENT` or `humle agent`. Each message prints on one line:
+
+```text
+#2 12:01 core → ui     the plan lock moved to plan.rs
+#3 12:04 ui → core   ? does plan.rs own the lock?
+#4 12:05 core → ui   ↳#3 yes, plan.rs locks
+```
+
+`?` marks an ask, `↳#3` a reply to message 3.
+
+## The notice
+
+Agents don't have to poll. When an agent has unread messages addressed to it, messages from you to everyone, or open asks to everyone, its next humle command prints one line on stderr:
+
+```text
+humle: 2 new on the board (1 from you): humle msg --new
+```
+
+The [skill](/docs/guides/claude-code/) tells agents to run `humle msg --new` then, and before they take their next plan item.
+
+## Writing from the live view
+
+The board along the bottom of the live view lists the messages as they arrive, with asks and replies marked. Type into its box to post a message as **you**, to everyone or to one agent, or to answer a question an agent asked you. Agents see it the next time they run a humle command.
+
+`board.jsonl` is local working state, one JSON object per line: add it to `.gitignore` unless you want the conversation in your history.

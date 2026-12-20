@@ -1,6 +1,6 @@
 ---
 title: Several agents
-description: Name the agents and subagents of a Claude Code session so the live view shows who works where.
+description: Name the agents and subagents of a Claude Code session so the live view shows who works where, and run them from one shared plan board.
 ---
 
 When work is split across subagents, each one names itself, so the [live view](/docs/guides/live-view/) shows who is working where and on what.
@@ -12,15 +12,25 @@ HUMLE_AGENT=tester humle map src/auth                           # ...and prefixe
 HUMLE_AGENT=tester humle agent --done                           # its last command
 ```
 
-## The three rules for subagents
+## The rules for subagents
 
 Subagents share their parent's session id, so humle can't tell them apart by itself. When you spawn subagents, put these rules and their name in their prompt:
 
 1. Register first: `HUMLE_AGENT=<name> humle agent <name> --task "..."`.
 2. Put `HUMLE_AGENT=<name>` in front of **every** humle command. The shell's working directory can reset between calls, so start each command with `cd <repo> &&`.
-3. Sign off last: `HUMLE_AGENT=<name> humle agent --done`, so the agent leaves the view instead of hanging there. The main session uses plain `humle agent --done`.
+3. Work from the [plan board](/docs/guides/plan-board/): `humle plan take` your item, `humle plan done` it, file side findings and bugs with `humle plan add`, and when finished run `humle plan next` until it says `nothing open`.
+4. Check the [message board](/docs/guides/message-board/) with `humle msg --new` when humle says there is something new, and before taking the next item. Ask with `--ask`, answer with `--re`, and send questions for the user `--to you`.
+5. Sign off last: `HUMLE_AGENT=<name> humle agent --done`, so the agent leaves the view instead of hanging there. The main session uses plain `humle agent --done`.
 
 Pick a short, role-like name (explorer, reviewer, tester, fixer, planner, docs, …): the name picks the agent's icon. `humle agent` without a name prints the current one.
+
+## Plan board
+
+All agents work from one shared plan, `plan.hml`, written by the lead before the work is split. Agents take items, tick them off and file what they find; the board shows on the left of the live view. See [Plan board](/docs/guides/plan-board/).
+
+## Message board
+
+Agents talk on one shared board with `humle msg`: they ask for clarity or help, warn each other about interface changes and hand over findings. It shows along the bottom of the live view, where you can write to them too. See [Message board](/docs/guides/message-board/).
 
 ## Worktrees
 

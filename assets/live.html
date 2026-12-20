@@ -7,14 +7,38 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <style>
   :root {
-    --bg: #1a1915; --panel: rgb(33 32 28 / 0.86); --line: #34322c; --text: #f0eee6; --muted: #a8a59b;
+    --bg: #1a1915; --shell: #13120f; --panel-bg: #1d1c18; --card: #25241f; --card-hi: #2c2a24; --well: #151410;
+    --panel: rgb(33 32 28 / 0.86); --line: #34322c; --line-soft: rgb(240 238 230 / 0.07); --text: #f0eee6; --muted: #a8a59b; --faint: #6f6c63;
     --honey: #f2a516; --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
     --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --radius: 14px; --gap: 8px; --ease: cubic-bezier(.2, .7, .2, 1);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); overflow: hidden; }
-  #stage { position: fixed; inset: 0 360px 0 0; cursor: grab; }
+  /* no visible scrollbars anywhere: lists still scroll, and fade at the edges where there is more */
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  .scroll { overflow-y: auto; overscroll-behavior: contain; --ft: 0px; --fb: 0px;
+    -webkit-mask-image: linear-gradient(#0000, #000 var(--ft), #000 calc(100% - var(--fb)), #0000);
+    mask-image: linear-gradient(#0000, #000 var(--ft), #000 calc(100% - var(--fb)), #0000); }
+  html, body { margin: 0; height: 100%; background: var(--shell); color: var(--text); font: 13px/1.45 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  /* the shell: plan left, graph centre with the message board under it, commands right */
+  body { --pl: 300px; --sw: 360px; --bh: var(--bh-open, 232px);
+    display: grid; gap: var(--gap); padding: var(--gap); height: 100vh;
+    grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: minmax(0, 1fr) var(--bh);
+    grid-template-areas: "stage side" "board side";
+    background: radial-gradient(900px 500px at 35% -8%, rgb(242 165 22 / .045), transparent 65%), var(--shell);
+    transition: grid-template-columns .28s var(--ease), grid-template-rows .28s var(--ease); }
+  body.plan { grid-template-columns: var(--pl) minmax(0, 1fr) var(--sw); grid-template-areas: "plan stage side" "plan board side"; }
+  body.planmin { --pl: 44px; }
+  body.boardmin { --bh: 44px; }
+  body.resizing { transition: none; cursor: row-resize; user-select: none; }
+  @media (max-width: 1100px) { body { --sw: 300px; --pl: 260px; } }
+  .panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative;
+    background: linear-gradient(180deg, rgb(255 255 255 / .018), transparent 120px), var(--panel-bg);
+    border: 1px solid var(--line-soft); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .025); }
+  #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius); background: var(--bg);
+    border: 1px solid var(--line-soft); box-shadow: 0 12px 32px rgb(0 0 0 / .28); cursor: grab; }
   #stage.drag { cursor: grabbing; }
   #grid { position: absolute; inset: 0; pointer-events: none;
     background-image: radial-gradient(circle, rgb(240 238 230 / 0.05) 1px, transparent 1.4px); }
@@ -53,11 +77,11 @@
   .snip .t-l { color: #e06c75; }
   .snip .t-p { color: #a8a59b; }
 
-  #hud { position: fixed; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
-  .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(6px); }
+  #hud { position: absolute; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: min(560px, calc(100% - 32px)); z-index: 1; }
+  .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(8px); border-radius: 4px; }
   .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--honey); }
-  .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
-  .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
+  .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 4px; }
+  .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 4px; }
   .label { font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
   .big { font: 600 30px/1.1 var(--mono); font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgb(217 119 87 / .35); }
   .sub { font: 11px var(--mono); color: var(--muted); }
@@ -69,54 +93,232 @@
   @keyframes type { from { max-width: 0; } to { max-width: 80ch; } }
   @keyframes caret { 50% { border-color: transparent; } }
   .roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 11px var(--mono); }
-  .roster li { display: grid; grid-template-columns: 16px auto auto 1fr; gap: 8px; align-items: center; padding: 3px 10px 3px 6px;
+  .roster li { display: grid; grid-template-columns: 16px auto auto 1fr; gap: 8px; align-items: center; padding: 3px 10px 3px 6px; border-radius: 0 6px 6px 0;
     border-left: 2px solid var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 80%); opacity: .55; }
   .roster li.on { opacity: 1; }
   .roster .ic { color: var(--c); display: flex; }
   .roster .at { color: var(--muted); }
   .roster .task { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
 
-  #side { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; background: #1e1d19; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-  .head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 8px var(--sage); animation: blink 2s ease-in-out infinite; }
+  /* panel chrome */
+  .head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line-soft); flex: none; }
+  .head .ttl { font: 600 12.5px var(--sans); letter-spacing: .01em; color: var(--text); white-space: nowrap; }
+  .head .ic { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--honey); background: rgb(242 165 22 / .1); flex: none; }
+  .head .meta { font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .iconbtn { all: unset; cursor: pointer; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); flex: none; transition: background .15s, color .15s; }
+  .iconbtn:hover { color: var(--honey); background: rgb(242 165 22 / .1); }
+  .iconbtn:focus-visible, .btn:focus-visible { outline: 2px solid var(--honey); outline-offset: 1px; }
+  .btn { all: unset; cursor: pointer; white-space: nowrap; font: 500 11px var(--sans); color: var(--muted); padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); transition: color .15s, border-color .15s, background .15s; }
+  .btn:hover { color: var(--honey); border-color: rgb(242 165 22 / .5); background: rgb(242 165 22 / .06); }
+  .btn.warn:hover { color: var(--clay); border-color: rgb(217 119 87 / .5); background: rgb(217 119 87 / .06); }
+  /* toggle chips (the inputs stay, for their change handlers) */
+  .tog { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); font: 500 11px var(--sans); cursor: pointer; user-select: none; transition: color .15s, border-color .15s, background .15s; }
+  .tog input { position: absolute; opacity: 0; pointer-events: none; }
+  .tog::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .45; transition: box-shadow .15s, opacity .15s; }
+  .tog:hover { color: var(--text); border-color: #4a473f; }
+  .tog:has(input:checked) { color: var(--honey); border-color: rgb(242 165 22 / .45); background: rgb(242 165 22 / .1); }
+  .tog:has(input:checked)::before { opacity: 1; box-shadow: 0 0 6px currentColor; }
+  .tog.danger:has(input:checked) { color: var(--clay); border-color: rgb(217 119 87 / .5); background: rgb(217 119 87 / .1); }
+  .tog:has(input:focus-visible) { outline: 2px solid var(--honey); outline-offset: 1px; }
+  select { appearance: none; -webkit-appearance: none; min-width: 0; background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a59b' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+    color: var(--text); border: 1px solid var(--line); border-radius: 9px; font: 12px var(--sans); padding: 5px 26px 5px 10px; outline: none; cursor: pointer; }
+  select:hover, select:focus { border-color: rgb(242 165 22 / .5); }
+  option { background: var(--panel-bg); }
+  code { font: 0.92em var(--mono); background: rgb(240 238 230 / .07); padding: 0 4px; border-radius: 4px; }
+
+  /* commands (right) */
+  #side { grid-area: side; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 8px var(--sage); animation: blink 2s ease-in-out infinite; flex: none; }
   .dot.off { background: var(--muted); box-shadow: none; animation: none; }
   @keyframes blink { 50% { opacity: .35; } }
-  .head .proj { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; }
-  .projbar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); color: var(--muted); }
-  .projbar select { flex: 1; min-width: 0; background: #1a1915; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); padding: 2px 4px; }
+  #side .head .proj { flex: 1; min-width: 0; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+  .projbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; font: 11px var(--mono); color: var(--muted); }
+  .projbar select { flex: 1; }
   .projbar .wts { white-space: nowrap; }
-  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; color: var(--honey); border: 1px solid var(--honey); padding: 0 6px; border-radius: 4px; }
+  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; font: 500 11px var(--sans); color: var(--honey); border: 1px solid rgb(242 165 22 / .5); background: rgb(242 165 22 / .08); padding: 4px 9px; border-radius: 8px; }
   .projbar .other[hidden] { display: none; }
-  .head label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--muted); }
-  .tools { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
-  .tools .legend { flex: 1; padding: 0; border: 0; }
-  .tools button { all: unset; cursor: pointer; white-space: nowrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px; }
-  .tools button:hover { color: var(--honey); border-color: var(--honey); }
-  .head button { all: unset; cursor: pointer; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; }
-  .head button:hover { color: var(--honey); border-color: var(--honey); }
-  .head input { accent-color: var(--honey); margin: 0; }
-  .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+  .tools { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+  .tools .legend { flex: 1; }
+  .legend { display: flex; gap: 4px 10px; flex-wrap: wrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
-  #log { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
-  .entry { padding: 9px 14px; border-bottom: 1px solid #2b2a25; }
+  #log { flex: 1; min-height: 0; margin: 0; padding: 6px 6px 10px; list-style: none; }
+  .entry { padding: 8px 10px; border-radius: 10px; transition: background .15s; }
+  .entry + .entry { margin-top: 2px; }
+  .entry:hover { background: rgb(240 238 230 / .035); }
   .entry.fresh { animation: fresh 1.6s ease-out; }
   @keyframes fresh { from { background: rgb(217 119 87 / .16); } }
   .row { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-  .time { color: var(--muted); font: 11px var(--mono); flex: none; }
+  .time { color: var(--faint); font: 11px var(--mono); flex: none; }
   .cmd { font: 600 11px var(--mono); flex: none; }
   .args { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
   .sv { margin-left: auto; flex: none; font: 11px var(--mono); color: var(--sage); }
   .who { display: flex; align-items: center; gap: 4px; margin-top: 2px; font: 11px var(--mono); color: var(--c); }
-  .files { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
-  .files button { all: unset; cursor: pointer; color: var(--honey); font-size: 12px; }
-  .files button:hover { text-decoration: underline; }
+  .files { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .files button { all: unset; cursor: pointer; color: var(--honey); font: 11px var(--mono); padding: 1px 7px; border-radius: 6px; background: rgb(242 165 22 / .08); }
+  .files button:hover { background: rgb(242 165 22 / .18); }
+  .files span { font: 11px var(--mono); color: var(--muted); align-self: center; }
   .empty { padding: 20px 14px; color: var(--muted); }
-  #tip { position: fixed; pointer-events: none; padding: 4px 8px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); font: 11px var(--mono); display: none; z-index: 5; }
-  #wait { position: fixed; inset: 0 360px 0 0; display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); }
-  #gpu { position: fixed; left: 16px; bottom: 12px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+  #tip { position: fixed; pointer-events: none; padding: 5px 9px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .4); font: 11px var(--mono); display: none; z-index: 5; }
+  #wait { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); z-index: 2; background: var(--bg); }
+  #gpu { position: absolute; right: 14px; bottom: 10px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .5; pointer-events: none; }
+
+  /* plan board (left) */
+  #plan { grid-area: plan; display: none; }
+  body.plan #plan { display: flex; }
+  #plan .ptitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .prog { padding: 10px 14px 12px; border-bottom: 1px solid var(--line-soft); font: 10px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; flex: none; }
+  .prog .bar { height: 5px; margin-top: 7px; border-radius: 3px; background: #2b2a25; overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--honey), var(--sage)); box-shadow: 0 0 8px rgb(242 165 22 / .4); transition: width .6s ease; }
+  .prog b { color: var(--text); font-weight: 600; }
+  #planbody { flex: 1; min-height: 0; padding: 2px 6px 12px; }
+  .psec > h4 { all: unset; display: flex; align-items: center; gap: 6px; padding: 12px 8px 6px; font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .psec > h4.fold { cursor: pointer; }
+  .psec > h4.fold:hover { color: var(--honey); }
+  .psec > h4 .n { margin-left: auto; letter-spacing: 0; }
+  .psec > h4 .tw { display: inline-block; width: 8px; transition: transform .15s; }
+  .psec.closed > h4 .tw { transform: rotate(-90deg); }
+  .psec.closed > ul, .psec.closed > .padd { display: none; }
+  .psec ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .pi { position: relative; display: grid; grid-template-columns: 14px auto 1fr; gap: 3px 7px; align-items: start; padding: 6px 8px; border-radius: 9px; transition: background .15s; }
+  .pi:hover { background: rgb(240 238 230 / .035); }
+  .pi .cb { width: 13px; height: 13px; margin-top: 2px; border: 1.5px solid var(--faint); border-radius: 4px; display: grid; place-items: center; cursor: pointer; transition: border-color .15s; }
+  .pi .cb:hover { border-color: var(--honey); }
+  .pi .id { font: 11px var(--mono); color: var(--faint); padding-top: 1px; }
+  .pi .tx { min-width: 0; overflow-wrap: anywhere; }
+  .pi .meta { grid-column: 3; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; font: 10.5px var(--mono); color: var(--muted); }
+  .pi .note { grid-column: 3; font-size: 11.5px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px 0 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .chip svg { filter: drop-shadow(0 0 3px var(--c)); }
+  .pi.doing { background: linear-gradient(90deg, rgb(242 165 22 / .13), rgb(242 165 22 / .03) 85%); box-shadow: inset 2px 0 0 var(--honey); }
+  .pi.doing .cb { border-color: var(--honey); animation: blink 2s ease-in-out infinite; }
+  .pi.doing .cb::after { content: ""; width: 6px; height: 6px; border-radius: 1.5px; background: var(--honey); }
+  .pi.done { opacity: .5; }
+  .pi.done .tx { text-decoration: line-through; text-decoration-color: rgb(168 165 155 / .7); }
+  .pi.done .cb { border-color: var(--sage); background: rgb(143 168 118 / .2); }
+  .pi.done .cb::after { content: ""; width: 3px; height: 6px; margin-top: -2px; border: solid var(--sage); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .pi.changed { animation: pchanged 1.8s ease-out; }
+  .pi.skipped { opacity: .45; }
+  .pi.skipped .tx { text-decoration: line-through; text-decoration-style: dashed; }
+  .pi.skipped .cb { border-style: dashed; }
+  .pi.skipped .cb::after { content: ""; width: 6px; height: 1.5px; background: var(--muted); }
+  .pi .acts { position: absolute; top: 4px; right: 6px; display: none; gap: 2px; padding: 1px; background: var(--card-hi); border: 1px solid var(--line-soft); border-radius: 7px; box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+  .pi:hover .acts { display: flex; }
+  .pi .acts button, .padd button { all: unset; cursor: pointer; padding: 1px 6px; font: 11px var(--mono); color: var(--muted); border-radius: 5px; }
+  .pi .acts button:hover, .padd button:hover { color: var(--honey); background: rgb(242 165 22 / .12); }
+  .pi input.ed, .padd input { min-width: 0; width: 100%; box-sizing: border-box; background: var(--well); color: var(--text); border: 1px solid var(--honey); border-radius: 7px; font: inherit; padding: 3px 7px; outline: none; }
+  .padd { display: flex; padding: 4px 8px 4px 29px; }
+  .padd input { border-color: transparent; background: transparent; color: var(--muted); }
+  .padd input:hover { background: var(--well); }
+  .padd input:focus { border-color: rgb(242 165 22 / .6); background: var(--well); color: var(--text); }
+  @keyframes pchanged { from { background: rgb(242 165 22 / .32); box-shadow: inset 2px 0 0 var(--honey); } }
+  .psec .none { padding: 2px 8px 4px 29px; color: var(--muted); font: 11px var(--mono); opacity: .6; }
+  /* collapsed: a thin strip with the progress */
+  #plan .mini { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; color: var(--muted); }
+  body.planmin #plan > :not(.mini) { display: none; }
+  body.planmin #plan .mini { display: flex; }
+  #plan .mini .vbar { flex: 1; width: 4px; border-radius: 2px; background: #2b2a25; display: flex; flex-direction: column-reverse; overflow: hidden; max-height: 240px; }
+  #plan .mini .vbar i { display: block; width: 100%; background: linear-gradient(0deg, var(--honey), var(--sage)); transition: height .6s ease; }
+  #plan .mini .vt { writing-mode: vertical-rl; transform: rotate(180deg); font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  #plan .mini .vt b { color: var(--text); font-weight: 600; letter-spacing: 0; }
+  #plan .mini:hover, #plan .mini:hover .vt { color: var(--honey); }
+
+  /* message board (bottom) */
+  #board { grid-area: board; }
+  #bgrip { position: absolute; left: 0; right: 0; top: 0; height: 7px; cursor: row-resize; z-index: 3; }
+  #bgrip::after { content: ""; position: absolute; left: 50%; top: 3px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity .15s; }
+  #bgrip:hover::after, body.resizing #bgrip::after { opacity: 1; background: var(--honey); }
+  body.boardmin #bgrip { display: none; }
+  #bhead { border-bottom-color: var(--line-soft); }
+  body.boardmin #bhead { cursor: pointer; border-bottom-color: transparent; }
+  body.boardmin #bhead:hover .ttl { color: var(--honey); }
+  #bhead .meta { flex: 1; }
+  #bprev { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  #bprev b { color: var(--c); font: 600 11px var(--mono); margin-right: 6px; }
+  body.boardmin #bprev { display: block; }
+  body.boardmin #bhead .meta { display: none; }
+  .unread { font: 600 10.5px var(--mono); color: #1a1915; background: var(--honey); border-radius: 999px; padding: 1px 7px; box-shadow: 0 0 10px rgb(242 165 22 / .45); flex: none; }
+  .unread[hidden] { display: none; }
+  #bmin svg { transition: transform .25s var(--ease); }
+  body.boardmin #bmin svg { transform: rotate(180deg); }
+  body.boardmin #board > :not(#bhead) { display: none; }
+  #bwrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  #msgs { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 6px; }
+  #msgs > :first-child { margin-top: auto; }
+  .bhint { margin: auto; text-align: center; color: var(--muted); font-size: 12px; padding: 16px; }
+  .bhint code { color: var(--honey); }
+  .msg { --c: var(--muted); display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 9px; align-self: flex-start; max-width: min(720px, 86%); position: relative; }
+  .msg.cont { margin-top: -3px; }
+  .msg.cont .av { visibility: hidden; height: 0; }
+  .msg .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--c);
+    background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+  .msg .av svg { filter: drop-shadow(0 0 3px var(--c)); }
+  .msg .bub { min-width: 0; background: var(--card); border: 1px solid var(--line-soft); border-radius: 4px 14px 14px 14px; padding: 6px 12px 8px; transition: border-color .2s, box-shadow .2s; }
+  .msg.cont .bub { border-top-left-radius: 14px; }
+  .msg .mh { display: flex; align-items: baseline; gap: 6px; font: 11px var(--mono); color: var(--muted); margin-bottom: 1px; white-space: nowrap; }
+  .msg.cont .mh .from, .msg.cont .mh .to { display: none; }
+  .msg .from { color: var(--c); font-weight: 600; }
+  .msg .to { display: inline-flex; align-items: center; gap: 3px; color: var(--tc); }
+  .msg .to i { font-style: normal; color: var(--faint); }
+  .msg .t { color: var(--faint); margin-left: auto; padding-left: 10px; }
+  .msg .mid { color: var(--faint); }
+  .msg .ref { color: var(--honey); cursor: pointer; }
+  .msg .ref:hover { text-decoration: underline; }
+  .msg .mt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+  .msg .quote { display: block; margin: 3px 0 5px; padding: 2px 8px; border-left: 2px solid var(--qc); border-radius: 2px 6px 6px 2px; background: rgb(240 238 230 / .035);
+    font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .msg .quote b { color: var(--qc); font: 600 10.5px var(--mono); margin-right: 5px; }
+  .msg .quote:hover { background: rgb(240 238 230 / .06); }
+  .msg.reply { margin-left: 30px; }
+  .msg .tag { font: 600 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; border-radius: 999px; }
+  .msg.ask .tag { color: #1a1915; background: var(--honey); }
+  .msg.ask.answered .tag { color: var(--sage); background: rgb(143 168 118 / .15); }
+  .msg.ask:not(.answered) .bub { border-color: rgb(242 165 22 / .55); background: linear-gradient(180deg, rgb(242 165 22 / .09), rgb(242 165 22 / .03)), var(--card);
+    box-shadow: 0 0 0 3px rgb(242 165 22 / .07), 0 0 22px rgb(242 165 22 / .1); }
+  .msg.done .bub { border-color: rgb(143 168 118 / .35); }
+  .msg.me { align-self: flex-end; grid-template-columns: minmax(0, 1fr) 28px; }
+  .msg.me .av { order: 2; }
+  .msg.me .bub { border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--honey) 8%, var(--card)); border-color: rgb(242 165 22 / .16); }
+  .msg.me.cont .bub { border-top-right-radius: 14px; }
+  .msg.me.reply { margin-left: 0; margin-right: 30px; }
+  .msg .mact { position: absolute; top: -9px; right: 8px; display: none; gap: 2px; padding: 1px; background: var(--card-hi); border: 1px solid var(--line-soft); border-radius: 7px; box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+  .msg:hover .mact { display: flex; }
+  .msg .mact button { all: unset; cursor: pointer; font: 11px var(--sans); color: var(--muted); padding: 1px 8px; border-radius: 5px; }
+  .msg .mact button:hover { color: var(--honey); background: rgb(242 165 22 / .12); }
+  .msg.flash .bub { animation: flash 1.4s ease-out; }
+  .msg.new .bub { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 3px rgb(242 165 22 / .35); border-color: var(--honey); } }
+  #bjump { all: unset; z-index: 2; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    cursor: pointer; font: 500 11px var(--sans); color: #1a1915; background: var(--honey); padding: 3px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgb(0 0 0 / .4); }
+  #bjump[hidden] { display: none; }
+  #bform { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px; }
+  #bform .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--well); border: 1px solid var(--line); border-radius: 12px; padding: 3px 4px 3px 6px; transition: border-color .15s, box-shadow .15s; }
+  #bform .field:focus-within { border-color: rgb(242 165 22 / .55); box-shadow: 0 0 0 3px rgb(242 165 22 / .08); }
+  #bform select { flex: none; max-width: 150px; padding: 4px 24px 4px 9px; border-radius: 8px; background-color: var(--card); border-color: transparent; font-size: 11.5px; }
+  #btext { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: 13px var(--sans); padding: 6px 2px; }
+  #btext::placeholder { color: var(--faint); }
+  #bre { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 200px; font: 11px var(--mono); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border-radius: 7px; padding: 2px 4px 2px 8px; }
+  #bre[hidden] { display: none; }
+  #bre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bre button { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; border-radius: 4px; }
+  #bre button:hover { color: var(--text); background: rgb(240 238 230 / .08); }
+  #bform .tog { padding: 3px 9px 3px 7px; }
+  #bsend { all: unset; cursor: pointer; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #1a1915; background: var(--honey); transition: filter .15s, transform .1s, opacity .15s; }
+  #bsend:hover { filter: brightness(1.1); }
+  #bsend:active { transform: scale(.94); }
+  #bsend:disabled { opacity: .35; cursor: default; filter: none; }
+  #berr { font: 11px var(--mono); color: var(--clay); padding: 0 14px 6px; }
+  #berr:empty { display: none; }
 </style>
 </head>
 <body>
+<aside id="plan" class="panel">
+  <div class="head"><span class="ic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18h2"/></svg></span><span class="ttl ptitle" id="ptitle"></span><button class="iconbtn" id="pmin" title="Collapse the plan board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+  <div class="prog" id="pprog"></div>
+  <div id="planbody" class="scroll"></div>
+  <div class="mini" id="pmini" title="Show the plan board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><div class="vbar"><i id="pvbar"></i></div><span class="vt" id="pvt"></span></div>
+</aside>
 <div id="stage">
   <div id="grid"></div>
   <canvas id="gl"></canvas>
@@ -124,15 +326,42 @@
   <div id="vignette"></div>
   <div id="badges"></div>
   <div id="snips"></div>
+  <div id="hud"></div>
+  <div id="gpu"></div>
+  <div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
 </div>
-<div id="hud"></div>
-<aside id="side">
+<section id="board" class="panel">
+  <div id="bgrip" title="Drag to resize"></div>
+  <div class="head" id="bhead">
+    <span class="ic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+    <span class="ttl">Board</span><span class="unread" id="bunread" hidden></span>
+    <span class="meta" id="bmeta"></span><span id="bprev"></span>
+    <button class="iconbtn" id="bmin" title="Collapse the message board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+  <div id="bwrap">
+    <ol id="msgs" class="scroll"></ol>
+    <button id="bjump" hidden></button>
+  </div>
+  <div id="berr"></div>
+  <form id="bform" autocomplete="off">
+    <div class="field">
+      <select id="bto" title="Who the message is for"><option value="">everyone</option></select>
+      <span id="bre" hidden><span id="bretx"></span><button type="button" id="brex" title="Cancel the reply (Esc)">✕</button></span>
+      <input id="btext" placeholder="Write to the agents…  (Enter to send)" maxlength="2000" />
+    </div>
+    <label class="tog" title="A question that needs an answer: shown highlighted until someone replies"><input type="checkbox" id="bask" /> ask</label>
+    <button id="bsend" type="submit" title="Send (Enter)" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </form>
+</section>
+<aside id="side" class="panel">
   <div class="head">
-    <span class="dot" id="dot"></span><span>Live</span><span class="proj" id="proj"></span>
-    <label title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
-    <label title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
-    <label title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
-    <label title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <span class="dot" id="dot"></span><span class="ttl">Live</span><span class="meta proj" id="proj"></span>
+  </div>
+  <div class="toggles">
+    <label class="tog" title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
+    <label class="tog" title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
+    <label class="tog" title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <label class="tog danger" title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
   </div>
   <div class="projbar">
     <select id="projsel" title="Which project to show. auto: stay on the current one while it is active, move to another only after it has been quiet for a while. Worktrees of a repo show on its graph."></select>
@@ -141,15 +370,12 @@
   </div>
   <div class="tools">
     <div class="legend" id="legend"></div>
-    <button id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
-    <button id="clear" title="Clear this project's history (humle clear)">clear</button>
+    <button class="btn" id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
+    <button class="btn warn" id="clear" title="Clear this project's history (humle clear)">clear</button>
   </div>
-  <ol id="log"></ol>
+  <ol id="log" class="scroll"></ol>
 </aside>
 <div id="tip"></div>
-<div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
-<div id="gpu"></div>
-
 <script type="module">
 "use strict";
 /* ================= constants ================= */
@@ -467,6 +693,7 @@ function tick() {
     s.vx += x * f; s.vy += y * f; t.vx -= x * f; t.vy -= y * f;
   }
   for (const n of nodes) {
+    if (n === S.drag?.node) { n.x = S.drag.wx; n.y = S.drag.wy; n.vx = n.vy = 0; continue; } // held by the pointer
     n.vx -= n.x * 0.004 * a; n.vy -= n.y * 0.004 * a;
     const m = n.mob;
     n.x += Math.max(-40, Math.min(40, n.vx * m)); n.y += Math.max(-40, Math.min(40, n.vy * m));
@@ -789,6 +1016,326 @@ async function loadRepo(repo) {
     fingerprint: S.group.map((r) => S.feeds.get(r).doc.fingerprint).join("|") };
 }
 
+
+/* ================= plan board (/humle-plan.json; edits POST /humle-plan) ================= */
+const PLAN = { key: "", json: "", data: null, states: new Map(), closed: new Set(JSON.parse(localStorage.getItem("humle.plan.closed") ?? "[]")), busy: false };
+const planMin = (on) => { document.body.classList.toggle("planmin", on); localStorage.setItem("humle.plan.min", on ? "1" : ""); };
+planMin(localStorage.getItem("humle.plan.min") === "1");
+$("pmin").onclick = () => planMin(true);
+$("pmini").onclick = () => planMin(false);
+/** Sends one change to the board (written as "you") and reloads it. */
+async function planOp(op, params = {}) {
+  try {
+    const q = new URLSearchParams({ root: PLAN.repo ?? "", op, ...params });
+    const res = await fetch(`/humle-plan?${q}`, { method: "POST" });
+    if (!res.ok) alert(`plan: ${await res.text()}`);
+  } catch (err) { alert(`plan: ${err}`); }
+  PLAN.editing = false; PLAN.json = ""; PLAN.key = "";
+  if (PLAN.repo) { PLAN.busy = false; pollPlan(PLAN.repo); }
+}
+/** Swaps an element for a text box; Enter calls `done(text)`, Esc or leaving cancels. */
+function planInput(el, value, done) {
+  PLAN.editing = true;
+  const box = document.createElement("input");
+  box.className = "ed"; box.value = value;
+  el.replaceWith(box); box.focus(); box.select();
+  let over = false;
+  const finish = (save) => { if (over) return; over = true; if (save && box.value.trim() && box.value !== value) done(box.value.trim()); else { PLAN.editing = false; PLAN.key = ""; renderPlan(); } };
+  box.onkeydown = (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
+  box.onblur = () => finish(true);
+}
+$("planbody").onkeydown = (e) => {
+  const add = e.target.closest(".padd input"); if (!add || e.key !== "Enter" || !add.value.trim()) return;
+  planOp("add", { section: add.dataset.sec, text: add.value.trim() });
+};
+$("planbody").addEventListener("focusin", (e) => { if (e.target.closest(".padd input")) PLAN.editing = true; });
+$("planbody").addEventListener("focusout", (e) => { if (e.target.closest(".padd input") && !e.target.value) { PLAN.editing = false; PLAN.key = ""; setTimeout(renderPlan, 0); } });
+$("planbody").onclick = (e) => {
+  const li = e.target.closest(".pi[data-id]");
+  if (li) {
+    const id = li.dataset.id, st = li.dataset.st, act = e.target.closest("[data-act]")?.dataset.act;
+    if (e.target.closest(".cb")) return planOp(st === "done" || st === "skipped" ? "todo" : "done", { id });
+    if (act === "edit" || (e.detail === 2 && e.target.closest(".tx"))) {
+      const tx = li.querySelector(".tx");
+      return planInput(tx, tx.textContent, (text) => planOp("edit", { id, text }));
+    }
+    if (act === "skip") return planOp(st === "skipped" ? "todo" : "skip", { id });
+    if (act === "rm") { if (confirm(`Delete #${id}?`)) planOp("rm", { id }); return; }
+    return;
+  }
+  const h = e.target.closest("h4.fold"); if (!h) return;
+  const name = h.dataset.sec, sec = h.parentElement;
+  sec.classList.toggle("closed") ? PLAN.closed.add(name) : PLAN.closed.delete(name);
+  localStorage.setItem("humle.plan.closed", JSON.stringify([...PLAN.closed]));
+};
+/** The roster's colour for an agent; worktree agents count as theirs ("core ⎇ wt"). */
+function agentHue(name) {
+  if (S.agentColor.has(name)) return S.agentColor.get(name);
+  for (const [k, c] of S.agentColor) if (k.startsWith(name + WT)) return c;
+  return AGENT_COLORS[hash(name) % AGENT_COLORS.length];
+}
+async function pollPlan(repo) {
+  if (PLAN.busy) return;
+  if (repo !== PLAN.repo) { PLAN.repo = repo; PLAN.json = ""; PLAN.states.clear(); }
+  PLAN.busy = true;
+  try {
+    const res = await fetch(`/humle-plan.json?root=${encodeURIComponent(repo)}&t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) { showPlan(null); return; }
+    const text = await res.text();
+    if (text === PLAN.json) return;
+    const data = JSON.parse(text);
+    PLAN.json = text;
+    showPlan(data && Array.isArray(data.sections) ? data : null);
+  } catch { /* keep what is shown */ } finally { PLAN.busy = false; }
+}
+function showPlan(data) {
+  if (!data) { PLAN.data = null; PLAN.json = ""; PLAN.states.clear(); document.body.classList.remove("plan"); return; }
+  PLAN.data = data;
+  document.body.classList.add("plan");
+  renderPlan();
+}
+function renderPlan() {
+  const d = PLAN.data; if (!d) return;
+  const key = PLAN.json + "|" + [...S.agentColor].join();
+  if (key === PLAN.key || PLAN.editing) return;
+  PLAN.key = key;
+  const order = ["Plan", "Found", "Bugs"];
+  const secs = [...d.sections].sort((a, b) => (order.indexOf(a.name) + 1 || 9) - (order.indexOf(b.name) + 1 || 9));
+  const plan = (d.sections.find((s) => s.name === "Plan")?.items ?? []).filter((i) => i.state !== "skipped");
+  const done = plan.filter((i) => i.state === "done").length, doing = plan.filter((i) => i.state === "doing").length;
+  const pct = plan.length ? Math.round((100 * done) / plan.length) : 0;
+  $("ptitle").textContent = d.title || "Plan";
+  $("ptitle").title = d.path ?? "";
+  $("pprog").innerHTML = `<b>${done}</b>/${plan.length} done${doing ? ` · <b>${doing}</b> doing` : ""} <span style="float:right">${pct}%</span><div class="bar"><i style="width:${pct}%"></i></div>`;
+  $("pvbar").style.height = pct + "%";
+  $("pvt").innerHTML = `plan <b>${done}/${plan.length}</b>`;
+  const prev = PLAN.states, first = prev.size === 0;
+  PLAN.states = new Map();
+  const row = (it) => {
+    const st = ["todo", "doing", "done", "skipped"].includes(it.state) ? it.state : "todo";
+    const id = String(it.id);
+    PLAN.states.set(id, st);
+    const changed = !first && prev.get(id) !== st;
+    const owner = it.owner ? `<span class="chip" style="--c:${agentHue(it.owner)}">${icon(it.owner, 11)}${esc(shownName(it.owner))}</span>` : "";
+    const by = it.by ? `<span>by ${esc(shownName(it.by))}</span>` : "";
+    return `<li class="pi ${st}${changed ? " changed" : ""}" data-id="${esc(id)}" data-st="${esc(st)}" title="${esc(st)}"><span class="cb" title="${st === "done" || st === "skipped" ? "reopen" : "mark done"}"></span><span class="acts"><button data-act="edit" title="Edit the text (or double-click it)">✎</button><button data-act="skip" title="${st === "skipped" ? "Unskip" : "Skip: will not be done"}">${st === "skipped" ? "↺" : "⤼"}</button><button data-act="rm" title="Delete">✕</button></span><span class="id">#${esc(id)}</span><span class="tx">${esc(it.text ?? "")}</span>`
+      + (owner || by ? `<span class="meta">${owner}${by}</span>` : "")
+      + (it.note ? `<span class="note">${esc(it.note)}</span>` : "") + `</li>`;
+  };
+  $("planbody").innerHTML = secs.map((s) => {
+    const items = s.items ?? [], fold = s.name !== "Plan";
+    const open = items.filter((i) => i.state === "todo" || i.state === "doing").length;
+    return `<section class="psec${fold && PLAN.closed.has(s.name) ? " closed" : ""}"><h4 class="${fold ? "fold" : ""}" data-sec="${esc(s.name)}">${fold ? `<span class="tw">▾</span>` : ""}${esc(s.name)}<span class="n">${fold ? `${open}${open !== items.length ? `/${items.length}` : ""}` : ""}</span></h4>`
+      + (items.length ? `<ul>${items.map(row).join("")}</ul>` : `<ul><li class="none">nothing yet</li></ul>`)
+      + `<div class="padd"><input data-sec="${esc(s.name)}" placeholder="+ add to ${esc(s.name)}" /></div></section>`;
+  }).join("");
+}
+
+/* ================= scroll fades ================= */
+// Scrollbars are hidden: a list fades at an edge while there is more beyond it.
+function fadeScroll(el) {
+  const upd = () => {
+    const top = el.scrollTop, rest = el.scrollHeight - el.clientHeight - top;
+    el.style.setProperty("--ft", top > 2 ? Math.min(28, top) + "px" : "0px");
+    el.style.setProperty("--fb", rest > 2 ? Math.min(28, rest) + "px" : "0px");
+  };
+  el.addEventListener("scroll", upd, { passive: true });
+  new ResizeObserver(upd).observe(el);
+  new MutationObserver(upd).observe(el, { childList: true, subtree: true });
+  upd();
+}
+document.querySelectorAll(".scroll").forEach(fadeScroll);
+
+/* ================= message board (/humle-board.json; posts POST /humle-board) ================= */
+// Agents write with `humle msg`; the user writes here as "you". Asks stay
+// highlighted until a reply (re) exists.
+const BOARD = { repo: null, json: "", msgs: [], busy: false, key: "", re: null, toKey: "", seen: 0, lastId: 0, missing: true };
+const boardMin = (on) => {
+  document.body.classList.toggle("boardmin", on);
+  localStorage.setItem("humle.board.min", on ? "1" : "");
+  if (!on) requestAnimationFrame(() => { toBottom(); markSeen(); });
+};
+boardMin(localStorage.getItem("humle.board.min") === "1");
+{ const h = Number(localStorage.getItem("humle.board.h")); if (h > 0) document.body.style.setProperty("--bh-open", h + "px"); }
+$("bmin").onclick = (e) => { e.stopPropagation(); boardMin(!document.body.classList.contains("boardmin")); };
+$("bhead").onclick = () => { if (document.body.classList.contains("boardmin")) boardMin(false); };
+// drag the top edge to resize
+$("bgrip").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const grip = e.currentTarget, y0 = e.clientY, h0 = $("board").getBoundingClientRect().height;
+  grip.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  const move = (ev) => {
+    const h = Math.round(Math.max(120, Math.min(window.innerHeight * 0.7, h0 + y0 - ev.clientY)));
+    document.body.style.setProperty("--bh-open", h + "px");
+  };
+  const up = () => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
+    document.body.classList.remove("resizing");
+    localStorage.setItem("humle.board.h", parseInt(document.body.style.getPropertyValue("--bh-open")) || "");
+  };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+});
+
+/** "core ⎇ wt" → "core": the board knows agents by their plain names. */
+const plainName = (n) => n.split(WT)[0];
+const ago = (ts) => {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 45) return "now";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return Math.round(s / 3600) + "h";
+  return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+};
+/** Message text: escaped, `code` spans, #12 links to that message. */
+const msgText = (t) => esc(t).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/(^|\s)#(\d+)\b/g, '$1<a class="ref" data-ref="$2">#$2</a>');
+const atBottom = () => { const el = $("msgs"); return el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+const toBottom = () => { const el = $("msgs"); el.scrollTop = el.scrollHeight; };
+const seenKey = () => "humle.board.seen." + (BOARD.repo ?? "");
+
+function markSeen() {
+  if (document.body.classList.contains("boardmin") || document.hidden || !atBottom()) return;
+  const top = BOARD.msgs.at(-1)?.id ?? 0;
+  if (top > BOARD.seen) { BOARD.seen = top; localStorage.setItem(seenKey(), String(top)); }
+  renderUnread();
+}
+function renderUnread() {
+  const n = BOARD.msgs.filter((m) => m.id > BOARD.seen && m.from !== "you").length;
+  $("bunread").hidden = !n;
+  $("bunread").textContent = n > 99 ? "99+" : String(n);
+  $("bunread").title = `${n} unread`;
+  const jump = $("bjump"), below = BOARD.msgs.filter((m) => m.id > BOARD.seen).length;
+  jump.hidden = !below || atBottom();
+  jump.textContent = `↓ ${below} new`;
+  const title = document.title.replace(/^\(\d+\+?\) /, "");
+  document.title = n ? `(${n}) ${title}` : title;
+}
+$("msgs").addEventListener("scroll", () => { if (atBottom()) markSeen(); else renderUnread(); }, { passive: true });
+document.addEventListener("visibilitychange", markSeen);
+$("bjump").onclick = () => { $("msgs").scrollTo({ top: $("msgs").scrollHeight, behavior: "smooth" }); };
+
+async function pollBoard(repo) {
+  if (BOARD.busy) return;
+  if (repo !== BOARD.repo) {
+    BOARD.repo = repo; BOARD.json = ""; BOARD.key = ""; BOARD.msgs = []; BOARD.lastId = 0;
+    const seen = localStorage.getItem(seenKey());
+    BOARD.seen = seen === null ? null : Number(seen); setReply(null); // null: first visit, all of it counts as read
+  }
+  if (!repo) { showBoard(null); return; }
+  BOARD.busy = true;
+  try {
+    const res = await fetch(`/humle-board.json?root=${encodeURIComponent(repo)}&t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) { showBoard(null); return; }
+    const text = await res.text();
+    if (text === BOARD.json) return;
+    const data = JSON.parse(text);
+    BOARD.json = text;
+    showBoard(Array.isArray(data?.messages) ? data.messages : null);
+  } catch { /* keep what is shown */ } finally { BOARD.busy = false; }
+}
+function showBoard(msgs) {
+  BOARD.missing = !msgs;
+  BOARD.msgs = (msgs ?? []).filter((m) => m && m.id != null).sort((a, b) => a.id - b.id);
+  if (!msgs) BOARD.json = "";
+  if (BOARD.seen === null && !msgs) BOARD.seen = 0; // no board yet: what comes is new
+  if (BOARD.seen === null && msgs) { BOARD.seen = BOARD.msgs.at(-1)?.id ?? 0; localStorage.setItem(seenKey(), String(BOARD.seen)); }
+  renderBoard();
+}
+function renderBoard() {
+  const key = BOARD.json + "|" + BOARD.missing + "|" + [...S.agentColor].join();
+  renderTo();
+  if (key === BOARD.key) { refreshTimes(); renderUnread(); return; }
+  BOARD.key = key;
+  const list = $("msgs"), stick = atBottom() || !list.childElementCount, prevLast = BOARD.lastId;
+  const msgs = BOARD.msgs, byId = new Map(msgs.map((m) => [m.id, m]));
+  const answered = new Set(msgs.filter((m) => m.re != null).map((m) => m.re));
+  const openAsks = msgs.filter((m) => m.kind === "ask" && !answered.has(m.id)).length;
+  $("bmeta").textContent = msgs.length ? `${msgs.length} message${msgs.length > 1 ? "s" : ""}${openAsks ? ` · ${openAsks} open ask${openAsks > 1 ? "s" : ""}` : ""}` : "";
+  const last = msgs.at(-1);
+  $("bprev").innerHTML = last ? `<b style="--c:${agentHue(last.from)}">${esc(shownName(last.from))}</b>${esc(last.text)}` : `<span>agents talk here</span>`;
+  if (!msgs.length) {
+    list.innerHTML = `<li class="bhint">No messages yet. Agents talk here with <code>humle msg "text"</code>,<br />ask with <code>humle msg "…" --ask</code>; you can write below.</li>`;
+  } else {
+    let prev = null;
+    list.innerHTML = msgs.map((m) => {
+      const from = String(m.from ?? "agent"), me = from === "you", c = me ? "var(--honey)" : agentHue(from);
+      const parent = m.re != null ? byId.get(m.re) : null;
+      const cont = prev && prev.from === m.from && m.re == null && prev.to === m.to && m.ts - prev.ts < 3 * 60 * 1000 && m.kind !== "ask";
+      prev = m;
+      const ask = m.kind === "ask", done = answered.has(m.id);
+      const cls = ["msg", me && "me", cont && "cont", m.re != null && "reply", ask && "ask", ask && done && "answered", m.kind === "done" && "done", prevLast && m.id > prevLast && "new"].filter(Boolean).join(" ");
+      const to = m.to ? `<span class="to" style="--tc:${m.to === "you" ? "var(--honey)" : agentHue(m.to)}"><i>→</i>${icon(m.to, 10)}${esc(shownName(m.to))}</span>` : "";
+      const quote = m.re != null ? `<span class="quote" data-ref="${esc(m.re)}" style="--qc:${parent ? (parent.from === "you" ? "var(--honey)" : agentHue(parent.from)) : "var(--faint)"}" title="Show #${esc(m.re)}"><b>↳ ${parent ? esc(shownName(parent.from)) : "#" + esc(m.re)}</b>${parent ? esc(parent.text) : "(not loaded)"}</span>` : "";
+      const tag = ask ? `<span class="tag">${done ? "answered" : "? ask"}</span>` : "";
+      return `<li class="${cls}" data-id="${esc(m.id)}" style="--c:${c}">
+        <span class="av" title="${esc(from)}">${icon(from, 14)}</span>
+        <div class="bub"><div class="mh"><span class="from">${esc(shownName(from))}</span>${to}${tag}<span class="t" data-ts="${Number(m.ts) || 0}" title="${m.ts ? new Date(m.ts).toLocaleString() : ""}">${m.ts ? ago(m.ts) : ""}</span><span class="mid">#${esc(m.id)}</span></div>${quote}<div class="mt">${msgText(m.text ?? "")}</div></div>
+        <span class="mact"><button data-act="reply" title="Reply to #${esc(m.id)}">↩ reply</button></span>
+      </li>`;
+    }).join("");
+  }
+  BOARD.lastId = last?.id ?? 0;
+  if (stick) toBottom();
+  markSeen(); renderUnread();
+}
+function refreshTimes() { for (const el of $("msgs").querySelectorAll(".t[data-ts]")) { const ts = Number(el.dataset.ts); if (ts) { const t = ago(ts); if (el.textContent !== t) el.textContent = t; } } }
+/** The "to" choices: everyone, the agents on the graph and the ones on the board. */
+function renderTo() {
+  const names = new Set();
+  for (const a of S.agents) if (!unnamed(a.name)) names.add(plainName(a.name));
+  for (const m of BOARD.msgs) { if (m.from && m.from !== "you") names.add(m.from); }
+  const list = [...names].sort(), key = list.join("|");
+  if (key === BOARD.toKey) return;
+  BOARD.toKey = key;
+  const sel = $("bto"), cur = sel.value;
+  sel.innerHTML = `<option value="">everyone</option>` + list.map((n) => `<option value="${esc(n)}">→ ${esc(n)}</option>`).join("");
+  if (cur && !list.includes(cur)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(cur)}">→ ${esc(cur)}</option>`);
+  sel.value = cur;
+}
+function setReply(m) {
+  BOARD.re = m ? m.id : null;
+  $("bre").hidden = !m;
+  if (!m) return;
+  $("bre").style.setProperty("--c", m.from === "you" ? "var(--honey)" : agentHue(m.from));
+  $("bretx").textContent = `↳ #${m.id} ${shownName(m.from)}`;
+  $("bre").title = m.text ?? "";
+  if (m.from !== "you") { BOARD.toKey = ""; renderTo(); if ([...$("bto").options].some((o) => o.value === m.from)) $("bto").value = m.from; }
+  $("btext").focus();
+}
+function flashMsg(id) {
+  const el = $("msgs").querySelector(`.msg[data-id="${CSS.escape(String(id))}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+$("msgs").onclick = (e) => {
+  const ref = e.target.closest("[data-ref]");
+  if (ref) return flashMsg(ref.dataset.ref);
+  const li = e.target.closest(".msg[data-id]");
+  if (li && e.target.closest("[data-act=reply]")) setReply(BOARD.msgs.find((m) => String(m.id) === li.dataset.id));
+};
+$("brex").onclick = () => { setReply(null); $("btext").focus(); };
+$("btext").oninput = () => { $("bsend").disabled = !$("btext").value.trim() || !BOARD.repo; };
+$("btext").onkeydown = (e) => {
+  if (e.key === "Escape") { if (BOARD.re != null) setReply(null); else e.target.blur(); }
+  if (e.key === "Backspace" && !e.target.value && BOARD.re != null) setReply(null);
+};
+$("bform").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("btext").value.trim();
+  if (!text || !BOARD.repo) return;
+  const q = new URLSearchParams({ root: BOARD.repo, text, to: $("bto").value, re: BOARD.re ?? "", kind: $("bask").checked ? "ask" : "msg" });
+  $("bsend").disabled = true;
+  try {
+    const res = await fetch(`/humle-board?${q}`, { method: "POST" });
+    if (!res.ok) { $("berr").textContent = `could not post: ${(await res.text()).trim() || res.status}`; $("bsend").disabled = false; return; }
+  } catch (err) { $("berr").textContent = `could not post: ${err}`; $("bsend").disabled = false; return; }
+  $("berr").textContent = "";
+  $("btext").value = ""; $("bask").checked = false; setReply(null);
+  BOARD.json = ""; BOARD.busy = false;
+  await pollBoard(BOARD.repo);
+  toBottom(); markSeen();
+};
+
 /* ================= polling ================= */
 let polling = false;
 async function poll() {
@@ -804,7 +1351,8 @@ async function pollOnce() {
     S.projects = await res.json();
     const gs = groups(), repo = chooseRepo(gs);
     renderPicker(gs, repo);
-    if (!repo) return;
+    if (!repo) { showPlan(null); pollBoard(null); return; }
+    pollPlan(repo); pollBoard(repo);
     doc = await loadRepo(repo);
   } catch { return; }
   if (!doc) return;
@@ -820,10 +1368,10 @@ async function pollOnce() {
   const since = !firstLoad ? S.lastT : switched ? Date.now() - 10000 : Infinity;
   const fresh = doc.activity.filter((a) => a.t > since);
   S.doc = doc; S.fingerprint = doc.fingerprint; S.lastT = lastT;
-  $("proj").title = home(doc.root);
+  $("proj").title = home(doc.root); $("proj").textContent = base(doc.root);
   document.title = `humle live · ${base(doc.root)}`;
   digest(doc);
-  renderHud(doc); renderLog(doc); renderBadges();
+  renderHud(doc); renderLog(doc); renderBadges(); renderPlan(); renderBoard();
   // only the newest event pulses; a burst gets no rings at all
   const newest = [...fresh].reverse().find((a) => filesOf(a).length);
   if (newest) {
@@ -850,6 +1398,7 @@ function draw(t) {
   if (R.lost) recoverRenderer();
   const dpr = window.devicePixelRatio || 1, w = stage.clientWidth, h = stage.clientHeight;
   for (const c of [glCanvas, labelCanvas]) if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  if (S.drag) dragFrame();
   if (S.alpha > 0) { tick(); tick(); }
   if (S.camTo) {
     const k = 0.08;
@@ -976,13 +1525,15 @@ function draw(t) {
 }
 
 /* ================= input ================= */
-let drag = null;
-stage.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, cx: S.cam.x, cy: S.cam.y }; stage.classList.add("drag"); stage.setPointerCapture(e.pointerId); S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000; });
-stage.addEventListener("pointerup", () => { drag = null; stage.classList.remove("drag"); });
-stage.addEventListener("pointermove", (e) => {
-  if (drag) { S.cam.x = drag.cx - (e.clientX - drag.x) / S.cam.z; S.cam.y = drag.cy - (e.clientY - drag.y) / S.cam.z; return; }
-  const rect = stage.getBoundingClientRect(), w = rect.width, h = rect.height;
-  const wx = (e.clientX - rect.left - w / 2) / S.cam.z + S.cam.x, wy = (e.clientY - rect.top - h / 2) / S.cam.z + S.cam.y;
+const DRAG_PX = 4; // movement before a press on a node counts as a drag, not a click
+/** Screen (client) point -> world point. */
+function toWorld(cx, cy) {
+  const rect = stage.getBoundingClientRect();
+  return { x: (cx - rect.left - rect.width / 2) / S.cam.z + S.cam.x, y: (cy - rect.top - rect.height / 2) / S.cam.z + S.cam.y };
+}
+/** The shown node under a screen point, or null. */
+function nodeAt(cx, cy) {
+  const { x: wx, y: wy } = toWorld(cx, cy);
   const vis = visibleNodes();
   let best = null, bd = Infinity;
   for (const n of S.nodes.values()) {
@@ -990,12 +1541,71 @@ stage.addEventListener("pointermove", (e) => {
     const d = Math.hypot(n.x - wx, n.y - wy);
     if (d < bd && d < Math.max(n.r + 4, 10 / S.cam.z)) { bd = d; best = n; }
   }
-  S.hover = best?.id ?? null;
+  return best;
+}
+function showTip(n, cx, cy) {
   const tip = $("tip");
-  if (best) { tip.style.display = "block"; tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 12 + "px"; tip.textContent = best.id + ` · ${S.adj.get(best.id)?.size ?? 0} links`; }
+  if (n) { tip.style.display = "block"; tip.style.left = cx + 14 + "px"; tip.style.top = cy + 12 + "px"; tip.textContent = n.id + ` · ${S.adj.get(n.id)?.size ?? 0} links`; }
   else tip.style.display = "none";
+}
+/** Per frame while a node is held: it follows the pointer (also when the
+ * camera zooms under it), the layout stays warm so its links pull the
+ * neighbours along, and nothing moves the camera. */
+function dragFrame() {
+  const d = S.drag;
+  if (S.nodes.get(d.node.id) !== d.node) { endDrag(); return; } // graph swapped under us
+  S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000;
+  if (!d.moved) return;
+  const p = toWorld(d.px, d.py);
+  d.wx = p.x + d.ox; d.wy = p.y + d.oy;
+  S.alpha = Math.max(S.alpha, 0.25);
+}
+function endDrag() {
+  const d = S.drag;
+  if (!d) return;
+  S.drag = null;
+  if (d.moved) { d.node.vx = d.node.vy = 0; S.alpha = Math.max(S.alpha, 0.2); } // let go: settles back into the layout
+}
+function setCursor(e) { stage.style.cursor = S.drag || pan ? "" : nodeAt(e.clientX, e.clientY) ? "pointer" : ""; }
+
+let pan = null;
+stage.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  stage.setPointerCapture(e.pointerId); stage.classList.add("drag");
+  S.camTo = null; S.autoFit = false; S.userUntil = performance.now() + 8000;
+  const n = nodeAt(e.clientX, e.clientY);
+  if (n) {
+    const p = toWorld(e.clientX, e.clientY);
+    S.drag = { node: n, x: e.clientX, y: e.clientY, px: e.clientX, py: e.clientY, ox: n.x - p.x, oy: n.y - p.y, wx: n.x, wy: n.y, moved: false };
+  } else pan = { x: e.clientX, y: e.clientY, cx: S.cam.x, cy: S.cam.y };
+  stage.style.cursor = "";
 });
-stage.addEventListener("pointerleave", () => { S.hover = null; $("tip").style.display = "none"; });
+const release = (e) => { pan = null; endDrag(); stage.classList.remove("drag"); if (e.clientX !== undefined) setCursor(e); };
+stage.addEventListener("pointerup", release);
+stage.addEventListener("pointercancel", release);
+stage.addEventListener("pointermove", (e) => {
+  if (pan) { S.cam.x = pan.cx - (e.clientX - pan.x) / S.cam.z; S.cam.y = pan.cy - (e.clientY - pan.y) / S.cam.z; return; }
+  const d = S.drag;
+  if (d) {
+    d.px = e.clientX; d.py = e.clientY;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) > DRAG_PX) {
+      d.moved = true;
+      // wake the held node's neighbourhood: settled files barely move otherwise
+      for (const id of S.adj.get(d.node.id) ?? []) {
+        const m = S.nodes.get(id); if (!m) continue;
+        m.mob = 1;
+        for (const id2 of S.adj.get(id) ?? []) { const m2 = S.nodes.get(id2); if (m2 && m2.mob < 0.5) m2.mob = 0.5; }
+      }
+    }
+    S.hover = d.node.id; showTip(d.node, e.clientX, e.clientY);
+    return;
+  }
+  const best = nodeAt(e.clientX, e.clientY);
+  S.hover = best?.id ?? null;
+  stage.style.cursor = best ? "pointer" : "";
+  showTip(best, e.clientX, e.clientY);
+});
+stage.addEventListener("pointerleave", () => { if (S.drag || pan) return; S.hover = null; $("tip").style.display = "none"; });
 stage.addEventListener("wheel", (e) => {
   e.preventDefault();
   const rect = stage.getBoundingClientRect();
