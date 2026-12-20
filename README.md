@@ -261,6 +261,18 @@ humle plan next                               # take the first open item, or "no
 Writes are locked, so several agents can update the board at once, and hand
 edits to `plan.hml` are fine. The skill tells agents to work this way.
 
+### Fresh context per task
+
+The boards hold the state, so an agent can start each new task with a clean
+context: the skill has a lead give every plan item to a new subagent, and a
+main session end its turn after an item so you can `/clear`. After `/clear`
+(or a compaction) the SessionStart hook points at the open plan, and one call
+brings the agent back up to speed:
+
+```bash
+humle resume core     # your items, the next open one, board messages for you, your recent files
+```
+
 ### Message board
 
 Agents write to each other, and to you, on one shared board: `board.jsonl`

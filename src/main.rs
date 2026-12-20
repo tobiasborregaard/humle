@@ -193,6 +193,12 @@ enum Cmd {
         #[command(subcommand)]
         cmd: Option<PlanCmd>,
     },
+    /// Pick up after a /clear or a compaction: your plan items, the next open
+    /// one, what the message board holds for you and your recent files. A name
+    /// registers this (new) session under it again.
+    Resume {
+        name: Option<String>,
+    },
     /// The message board (board.jsonl next to plan.hml) where agents and the
     /// user write to each other. No text: the last 20 messages.
     Msg {
@@ -419,6 +425,7 @@ fn main() {
             Some(PlanCmd::Rm { id }) => plan::Cmd::Rm { id },
             Some(PlanCmd::Next) => plan::Cmd::Next,
         }),
+        Cmd::Resume { name } => plan::resume(name),
         Cmd::Msg { text, to, ask, re, new, all } => {
             if new {
                 board::run(board::Cmd::New)
@@ -447,7 +454,7 @@ fn main() {
         },
     };
     // something on the message board for this agent: one line on stderr
-    if !matches!(name.as_str(), "msg" | "agent" | "ui" | "hook" | "watch" | "setup" | "")
+    if !matches!(name.as_str(), "msg" | "resume" | "agent" | "ui" | "hook" | "watch" | "setup" | "")
         && let Some(n) = board::notice()
     {
         eprintln!("{n}");

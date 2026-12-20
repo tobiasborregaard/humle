@@ -216,8 +216,9 @@ humle plan next                             # take the first open item
 ```
 
 Every agent `take`s its item and ticks it with `done`. Something off task?
-`plan add --found`/`--bug` it and stay on task. Finished: `humle plan next`,
-do that item, repeat until `nothing open`, then `humle agent --done`.
+`plan add --found`/`--bug` it and stay on task. Finished: if the next open
+item builds on what you just did, `humle plan next` and carry on; otherwise
+stop (see Fresh context) and `humle agent --done`.
 `humle plan drop ID` hands an item back; `humle plan skip ID --note why` drops it from the work (`[-]`). The user edits, skips and adds items from the live view: run `humle plan` again before you take the next one.
 
 ### Message board
@@ -239,6 +240,21 @@ humle msg --new                             # unread only, marks read
 When `humle: N new on the board ...` appears, or before taking the next plan
 item, run `humle msg --new`. One or two lines per message, no code dumps (name
 the file/symbol instead). Don't wait idle on an answer: carry on and check later.
+
+### Fresh context per task
+
+A context full of the last task costs tokens on every call and pulls you
+toward old assumptions. The plan and message boards hold the state, so
+starting clean loses nothing:
+
+- Lead: one NEW subagent per plan item (or per group of related items),
+  never one long-lived agent working down the list.
+- Main session: when an item is done and the next is unrelated, write the
+  handoff in `plan done --note`, post anything others need with `humle msg`,
+  then end your turn and suggest the user runs `/clear`.
+- After `/clear` or a compaction (the SessionStart hook says so), run
+  `humle resume <your-name>` first: your items, the next open one, board
+  messages for you and the files you touched last, in one call.
 
 ## Saving tokens in general
 
@@ -295,7 +311,8 @@ changes even between calls. `HUMLE_LIVE=0` turns the feed off.
 
 ## Hooks (installed by install.sh)
 
-- SessionStart: starts the live view and reminds you to use humle.
+- SessionStart: starts the live view and reminds you to use humle; after
+  `/clear` or a compaction with a plan open, it tells you to `humle resume`.
 - Before Read/Grep: `.env` files are refused (use `humle env`). A whole-file
   Read of a source file over 300 lines is turned back once per file with a
   pointer to `humle outline` / `humle show`; reading again, or with

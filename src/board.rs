@@ -225,6 +225,29 @@ pub fn notice() -> Option<String> {
     })
 }
 
+
+/// For `humle resume`: what `me` has not read yet that concerns it, plus asks
+/// to everyone nobody answered. Leaves the read mark alone. None: nothing.
+pub fn brief(me: &str) -> Option<String> {
+    let path = board_path().ok()?;
+    let all = read(&path).ok()?;
+    let last = last_read(&load_marks(), &path, me);
+    let answered = |id: u64| all.iter().any(|m| m.re == Some(id));
+    let hits: Vec<&Msg> = all
+        .iter()
+        .filter(|m| m.concerns(me) && (m.id > last || (m.kind == "ask" && m.to.is_none() && !answered(m.id))))
+        .collect();
+    if hits.is_empty() {
+        return None;
+    }
+    let skip = hits.len().saturating_sub(8);
+    let mut out = render(&hits[skip..], local_offset());
+    if skip > 0 {
+        out = format!("({skip} older: humle msg --new)\n{out}");
+    }
+    Some(out)
+}
+
 /* ------------------------------ commands ------------------------------ */
 
 /// Seconds east of UTC for clock times (`date +%z`; UTC if that fails).

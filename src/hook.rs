@@ -128,7 +128,7 @@ pub fn hook(event: &str) -> anyhow::Result<String> {
 }
 
 fn session_start() -> Option<Value> {
-    let _ = stdin_json();
+    let input = stdin_json();
     let view = if std::env::var("HUMLE_UI").is_ok_and(|v| v == "0") {
         String::new()
     } else {
@@ -137,11 +137,18 @@ fn session_start() -> Option<Value> {
             Err(_) => String::new(),
         }
     };
+    // After /clear or a compaction the agent forgot its place on the plan.
+    let resume = match input["source"].as_str() {
+        Some("clear" | "compact") => crate::plan::summary()
+            .map(|s| format!(" Your context was just cleared: {s}. Run `humle resume <your-name>` before anything else to pick up your item, the board messages for you and your recent files.")),
+        _ => None,
+    }
+    .unwrap_or_default();
     let text = format!(
         "humle (formerly ccp; `hml` is a short alias) is installed: use the humle skill (humle map / outline / show / refs / deps / overview, humle replace / insert, humle check for type checking and linting, humle env) \
          before reading whole source files; it costs far fewer tokens. Never read .env files: use `humle env`.{view} \
          When you are one of several agents on a task, first run `humle agent <short-name> --task \"<what you are doing>\"` \
-         so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done)."
+         so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done).{resume}"
     );
     Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
 }

@@ -18,11 +18,15 @@ Subagents share their parent's session id, so humle can't tell them apart by its
 
 1. Register first: `HUMLE_AGENT=<name> humle agent <name> --task "..."`.
 2. Put `HUMLE_AGENT=<name>` in front of **every** humle command. The shell's working directory can reset between calls, so start each command with `cd <repo> &&`.
-3. Work from the [plan board](/docs/guides/plan-board/): `humle plan take` your item, `humle plan done` it, file side findings and bugs with `humle plan add`, and when finished run `humle plan next` until it says `nothing open`.
+3. Work from the [plan board](/docs/guides/plan-board/): `humle plan take` your item, `humle plan done` it, file side findings and bugs with `humle plan add`, and when finished take the next item with `humle plan next` only if it builds on what is already in your context.
 4. Check the [message board](/docs/guides/message-board/) with `humle msg --new` when humle says there is something new, and before taking the next item. Ask with `--ask`, answer with `--re`, and send questions for the user `--to you`.
 5. Sign off last: `HUMLE_AGENT=<name> humle agent --done`, so the agent leaves the view instead of hanging there. The main session uses plain `humle agent --done`.
 
 Pick a short, role-like name (explorer, reviewer, tester, fixer, planner, docs, …): the name picks the agent's icon. `humle agent` without a name prints the current one.
+
+## Fresh context per task
+
+A context full of the last task costs tokens on every call and drags old assumptions along. The plan and message boards hold the state, so starting clean loses nothing. The skill has the lead give each plan item to a new subagent instead of one long-lived agent working down the list, and a main session end its turn after an item so you can `/clear`. After `/clear` or a compaction, the SessionStart hook names the open plan and the agent runs `humle resume <name>`: its items, the next open one, the board messages for it and the files it touched last, in one call.
 
 ## Plan board
 

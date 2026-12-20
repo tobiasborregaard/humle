@@ -67,4 +67,4 @@ A skipped item is not open: `humle plan next` passes it by, and it does not coun
 
 ## In the skill
 
-The [humle skill](/docs/guides/claude-code/) tells Claude to outline one plan with `humle plan new` before splitting work, to put the plan rules in every subagent's prompt, and to run `humle plan next` when an agent finishes. `plan.hml` is local working state: add it to `.gitignore` (with `plan.hml.lock` and `plan.hml.tmp`) unless you want the board in your history.
+The [humle skill](/docs/guides/claude-code/) tells Claude to outline one plan with `humle plan new` before splitting work, to put the plan rules in every subagent's prompt, and to give each new item a fresh context (a new subagent, or `/clear` and `humle resume` in a main session). `plan.hml` is local working state: add it to `.gitignore` (with `plan.hml.lock` and `plan.hml.tmp`) unless you want the board in your history.

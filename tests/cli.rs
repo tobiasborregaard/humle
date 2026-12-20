@@ -1188,7 +1188,7 @@ fn plan_board_new_take_done_next() {
     let (ok, _, err) = run_in(&dir, &["plan", "take", "1"], "", &[("HUMLE_AGENT", "ui")]);
     assert!(!ok && err.contains("taken by core"), "{err}");
     let (_, out, _) = run_in(&dir, &["plan", "done", "1", "--note", "merged in a1b2c3"], "", &me);
-    assert_eq!(out, "#1 [x] parse tokens @core — merged in a1b2c3\nnext open: #2 left panel\n");
+    assert!(out.starts_with("#1 [x] parse tokens @core — merged in a1b2c3\nnext open: #2 left panel\nfresh context: "), "{out}");
     let (_, out, _) = run_in(&dir, &["plan", "next"], "", &[("HUMLE_AGENT", "ui")]);
     assert_eq!(out, "#2 [~] left panel @ui\n");
     let (_, out, _) = run_in(&dir, &["plan", "next"], "", &me);

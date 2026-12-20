@@ -128,6 +128,7 @@ Manages `.env` files without ever printing a value.
 | `humle plan rm ID` | Delete an item. |
 | `humle feedback [--kind K] [--command C] "text"` | Send one improvement suggestion to the humle maintainers (text, kind, command, version and OS only; `HUMLE_FEEDBACK=0` turns it off). |
 | `humle plan next` | Take the first open item (Plan, then Found, then Bugs), or print `nothing open`. |
+| `humle resume [NAME]` | After `/clear` or a compaction: your plan items, the next open item, board messages for you and the files you touched last. A name registers the new session under it. |
 | `humle msg` | Print the last 20 messages of the message board (`board.jsonl` next to `plan.hml`). |
 | `humle msg "TEXT" [--to NAME] [--ask] [--re ID]` | Post a message: to everyone, or `--to` one agent (`--to you`: the user); `--ask` marks a question, `--re` replies to a message. |
 | `humle msg --new` / `--all` | Only the messages new for this agent (marks them read), or the whole board. |
