@@ -128,12 +128,15 @@ Manages `.env` files without ever printing a value.
 | `humle plan rm ID` | Delete an item. |
 | `humle feedback [--kind K] [--command C] "text"` | Send one improvement suggestion to the humle maintainers (text, kind, command, version and OS only; `HUMLE_FEEDBACK=0` turns it off). |
 | `humle plan next` | Take the first open item (Plan, then Found, then Bugs), or print `nothing open`. |
+| `humle msg` | Print the last 20 messages of the message board (`board.jsonl` next to `plan.hml`). |
+| `humle msg "TEXT" [--to NAME] [--ask] [--re ID]` | Post a message: to everyone, or `--to` one agent (`--to you`: the user); `--ask` marks a question, `--re` replies to a message. |
+| `humle msg --new` / `--all` | Only the messages new for this agent (marks them read), or the whole board. |
 | `humle ui [--port N] [--ensure]` | Serve the live view (default port 6001); `--ensure` starts it in the background unless it already runs. |
 | `humle watch` | Keep the feed updated with file changes and commits made between calls. |
 | `humle clear [--all]` | Clear the live view's history for this project, or every project. |
 | `humle hook install` / `uninstall` | Add or remove the Claude Code hooks in `~/.claude/settings.json`. |
 
-See [Several agents](/docs/guides/agents/) and [Live view](/docs/guides/live-view/).
+See [Several agents](/docs/guides/agents/), [Plan board](/docs/guides/plan-board/), [Message board](/docs/guides/message-board/) and [Live view](/docs/guides/live-view/).
 
 ## Environment
 

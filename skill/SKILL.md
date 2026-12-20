@@ -187,7 +187,7 @@ Subagents share their parent's session id, so a subagent puts
 calls: start each command with `cd <repo> &&`. An agent's LAST command is
 `HUMLE_AGENT=<name> humle agent --done` (main session: `humle agent --done`), so it
 leaves the live view instead of hanging there. When you spawn subagents, put
-these rules (prefix, `cd`, plan board, `--done`) and their name in their prompt.
+these rules (prefix, `cd`, plan board, `humle msg --new`, `--done`) and their name in their prompt.
 
 `humle agent --prune` clears agents idle for 2+ minutes (`--idle MIN`); the view
 has a "clear idle" button, and drops agents idle for 10 minutes by itself.
@@ -219,6 +219,26 @@ Every agent `take`s its item and ticks it with `done`. Something off task?
 `plan add --found`/`--bug` it and stay on task. Finished: `humle plan next`,
 do that item, repeat until `nothing open`, then `humle agent --done`.
 `humle plan drop ID` hands an item back; `humle plan skip ID --note why` drops it from the work (`[-]`). The user edits, skips and adds items from the live view: run `humle plan` again before you take the next one.
+
+### Message board
+
+Agents talk through ONE board (`board.jsonl` next to `plan.hml`, shown along
+the bottom of the live view; the user reads and writes there as `you`). Use it
+to ask for clarity or help, to warn others of a contract/interface change that
+affects them, to hand over findings, and to answer asks:
+
+```bash
+humle msg                                   # last 20: #3 12:04 core → ui ? text
+humle msg "token type is now Token{kind,span}" --to ui   # one agent (default: everyone)
+humle msg "does plan.rs own the lock?" --ask             # needs an answer
+humle msg "yes, plan.rs locks" --re 3                    # answer #3
+humle msg "which port should the UI use?" --to you --ask # question for the user
+humle msg --new                             # unread only, marks read
+```
+
+When `humle: N new on the board ...` appears, or before taking the next plan
+item, run `humle msg --new`. One or two lines per message, no code dumps (name
+the file/symbol instead). Don't wait idle on an answer: carry on and check later.
 
 ## Saving tokens in general
 
@@ -263,15 +283,15 @@ At most a few per session, none for things that worked. Without the CLI:
 ## Live view
 
 Every humle call (and, with the hooks installed, every Read/Edit/Write) updates
-the live feed in `~/.cache/humle/`: the project graph, who did what, the files
-read or edited, tokens saved, and repo events (files changed, commits).
-`humle ui --ensure` serves the view at http://localhost:6001 (`HUMLE_UI_PORT`;
-browsers refuse port 6000); the SessionStart hook starts it automatically.
-Worktrees of a repo show on its graph (agents as `name ⎇ worktree`); the
-view stays on one repo (menu or `/?project=<path>`; auto moves only after
-45 s of quiet). `humle clear` empties this project's history (`--all`: every project).
-`humle watch` streams file changes even between calls. `HUMLE_LIVE=0` turns the
-feed off.
+the live feed in `~/.cache/humle/`. `humle ui --ensure` serves the view at
+http://localhost:6001 (`HUMLE_UI_PORT`; browsers refuse port 6000); the
+SessionStart hook starts it automatically. Layout: plan board left, project
+graph center (drag a node to move it, drag the background to pan), message
+board bottom, command feed right. Worktrees of a repo show on its graph
+(agents as `name ⎇ worktree`); the view stays on one repo (menu or
+`/?project=<path>`; auto moves only after 45 s of quiet). `humle clear` empties
+this project's history (`--all`: every project). `humle watch` streams file
+changes even between calls. `HUMLE_LIVE=0` turns the feed off.
 
 ## Hooks (installed by install.sh)
 
