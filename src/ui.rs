@@ -107,6 +107,19 @@ fn handle(mut stream: TcpStream) -> std::io::Result<()> {
                 Err(e) => respond(&mut stream, "400 Bad Request", "text/plain", e.to_string().as_bytes(), false),
             }
         }
+        // The board's message box: `?root=&text=&to=&re=&kind=`, written as "you".
+        ("POST", "/humle-board") if origin_ok => {
+            let arg = |k: &str| query.split('&').find_map(|kv| kv.strip_prefix(k)?.strip_prefix('=')).map(percent_decode);
+            let re = arg("re").and_then(|s| s.parse().ok());
+            match crate::board::web(root.as_deref(), &arg("text").unwrap_or_default(), arg("to").as_deref(), re, arg("kind").as_deref()) {
+                Ok(()) => respond(&mut stream, "200 OK", "text/plain", b"ok", false),
+                Err(e) => respond(&mut stream, "400 Bad Request", "text/plain", e.to_string().as_bytes(), false),
+            }
+        }
+        ("GET" | "HEAD", "/humle-board.json") => match crate::board::json_for(root.as_deref()) {
+            Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
+            None => respond(&mut stream, "404 Not Found", "text/plain", b"no board", head),
+        },
         ("GET" | "HEAD", "/humle-projects.json") => match live::projects_json() {
             Some(body) => respond(&mut stream, "200 OK", "application/json", &body, head),
             None => respond(&mut stream, "404 Not Found", "text/plain", b"no projects", head),

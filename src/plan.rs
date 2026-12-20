@@ -465,12 +465,15 @@ pub fn plan_path() -> anyhow::Result<PathBuf> {
     Ok(live::main_checkout(&root).join(FILE))
 }
 
-/// Held while reading-modifying-writing `plan.hml`; removes the lock file when dropped.
-struct Lock(PathBuf);
+/// Held while reading-modifying-writing `plan.hml` (or appending to the board):
+/// `<file>.lock` next to it; removes the lock file when dropped.
+pub(crate) struct Lock(PathBuf);
 
 impl Lock {
-    fn take(plan: &Path) -> anyhow::Result<Lock> {
-        let path = plan.with_extension("hml.lock");
+    pub(crate) fn take(file: &Path) -> anyhow::Result<Lock> {
+        let mut name = file.file_name().unwrap_or_default().to_os_string();
+        name.push(".lock");
+        let path = file.with_file_name(name);
         let start = std::time::Instant::now();
         loop {
             match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {

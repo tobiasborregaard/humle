@@ -10,6 +10,7 @@ mod lang;
 mod live;
 mod overview;
 mod plan;
+mod board;
 mod php;
 mod ruby;
 mod script;
@@ -191,6 +192,27 @@ enum Cmd {
     Plan {
         #[command(subcommand)]
         cmd: Option<PlanCmd>,
+    },
+    /// The message board (board.jsonl next to plan.hml) where agents and the
+    /// user write to each other. No text: the last 20 messages.
+    Msg {
+        /// The message to post (to everyone unless --to).
+        text: Vec<String>,
+        /// Address one agent (`you`: the user).
+        #[arg(long)]
+        to: Option<String>,
+        /// A question that needs an answer.
+        #[arg(long)]
+        ask: bool,
+        /// Reply to message #ID (goes to its author unless --to).
+        #[arg(long, value_name = "ID")]
+        re: Option<u64>,
+        /// Only what is new for this agent since it last read; marks it read.
+        #[arg(long, conflicts_with_all = ["text", "to", "ask", "re", "all"])]
+        new: bool,
+        /// The whole board.
+        #[arg(long, conflicts_with_all = ["text", "to", "ask", "re"])]
+        all: bool,
     },
     /// Suggest an improvement to humle: one short suggestion, sent to the humle
     /// maintainers (https://humle.brbb.dk/api/feedback). Only the text, kind,
@@ -397,6 +419,17 @@ fn main() {
             Some(PlanCmd::Rm { id }) => plan::Cmd::Rm { id },
             Some(PlanCmd::Next) => plan::Cmd::Next,
         }),
+        Cmd::Msg { text, to, ask, re, new, all } => {
+            if new {
+                board::run(board::Cmd::New)
+            } else if !text.is_empty() {
+                board::run(board::Cmd::Post { text: text.join(" "), to, ask, re })
+            } else if to.is_some() || ask || re.is_some() {
+                Err(anyhow::anyhow!("no message text: humle msg \"text\" [--to name] [--ask] [--re id]"))
+            } else {
+                board::run(board::Cmd::Show { all })
+            }
+        }
         Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
@@ -413,6 +446,12 @@ fn main() {
             Err(e) => Err(e),
         },
     };
+    // something on the message board for this agent: one line on stderr
+    if !matches!(name.as_str(), "msg" | "agent" | "ui" | "hook" | "watch" | "setup" | "")
+        && let Some(n) = board::notice()
+    {
+        eprintln!("{n}");
+    }
     match result {
         // A closed pipe (`humle ... | head`) is not an error.
         Ok(out) => {
