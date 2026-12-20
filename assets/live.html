@@ -7,17 +7,38 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <style>
   :root {
-    --bg: #1a1915; --panel: rgb(33 32 28 / 0.86); --line: #34322c; --text: #f0eee6; --muted: #a8a59b;
+    --bg: #1a1915; --shell: #13120f; --panel-bg: #1d1c18; --card: #25241f; --card-hi: #2c2a24; --well: #151410;
+    --panel: rgb(33 32 28 / 0.86); --line: #34322c; --line-soft: rgb(240 238 230 / 0.07); --text: #f0eee6; --muted: #a8a59b; --faint: #6f6c63;
     --honey: #f2a516; --clay: #d97757; --kraft: #d4a27f; --gold: #e3c16f; --sage: #8fa876; --sky: #6a9bcc;
     --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
-    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --radius: 14px; --gap: 8px; --ease: cubic-bezier(.2, .7, .2, 1);
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.4 var(--sans); overflow: hidden; }
-  body { --pl: 0px; }
-  body.plan { --pl: 300px; }
-  body.plan.planmin { --pl: 38px; }
-  #stage { position: fixed; inset: 0 360px 0 var(--pl); cursor: grab; transition: left .25s ease; }
+  /* no visible scrollbars anywhere: lists still scroll, and fade at the edges where there is more */
+  * { scrollbar-width: none; }
+  *::-webkit-scrollbar { display: none; }
+  .scroll { overflow-y: auto; overscroll-behavior: contain; --ft: 0px; --fb: 0px;
+    -webkit-mask-image: linear-gradient(#0000, #000 var(--ft), #000 calc(100% - var(--fb)), #0000);
+    mask-image: linear-gradient(#0000, #000 var(--ft), #000 calc(100% - var(--fb)), #0000); }
+  html, body { margin: 0; height: 100%; background: var(--shell); color: var(--text); font: 13px/1.45 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+  /* the shell: plan left, graph centre with the message board under it, commands right */
+  body { --pl: 300px; --sw: 360px; --bh: var(--bh-open, 232px);
+    display: grid; gap: var(--gap); padding: var(--gap); height: 100vh;
+    grid-template-columns: minmax(0, 1fr) var(--sw); grid-template-rows: minmax(0, 1fr) var(--bh);
+    grid-template-areas: "stage side" "board side";
+    background: radial-gradient(900px 500px at 35% -8%, rgb(242 165 22 / .045), transparent 65%), var(--shell);
+    transition: grid-template-columns .28s var(--ease), grid-template-rows .28s var(--ease); }
+  body.plan { grid-template-columns: var(--pl) minmax(0, 1fr) var(--sw); grid-template-areas: "plan stage side" "plan board side"; }
+  body.planmin { --pl: 44px; }
+  body.boardmin { --bh: 44px; }
+  body.resizing { transition: none; cursor: row-resize; user-select: none; }
+  @media (max-width: 1100px) { body { --sw: 300px; --pl: 260px; } }
+  .panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; position: relative;
+    background: linear-gradient(180deg, rgb(255 255 255 / .018), transparent 120px), var(--panel-bg);
+    border: 1px solid var(--line-soft); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .28), inset 0 1px 0 rgb(255 255 255 / .025); }
+  #stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius); background: var(--bg);
+    border: 1px solid var(--line-soft); box-shadow: 0 12px 32px rgb(0 0 0 / .28); cursor: grab; }
   #stage.drag { cursor: grabbing; }
   #grid { position: absolute; inset: 0; pointer-events: none;
     background-image: radial-gradient(circle, rgb(240 238 230 / 0.05) 1px, transparent 1.4px); }
@@ -56,11 +77,11 @@
   .snip .t-l { color: #e06c75; }
   .snip .t-p { color: #a8a59b; }
 
-  #hud { position: fixed; left: calc(var(--pl) + 16px); transition: left .25s ease; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: 560px; }
-  .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(6px); }
+  #hud { position: absolute; left: 16px; top: 14px; display: grid; gap: 8px; pointer-events: none; max-width: min(560px, calc(100% - 32px)); z-index: 1; }
+  .saved { position: relative; justify-self: start; padding: 10px 14px 9px; background: rgb(26 25 21 / 0.72); backdrop-filter: blur(8px); border-radius: 4px; }
   .saved::before, .saved::after { content: ""; position: absolute; width: 10px; height: 10px; border: solid var(--honey); }
-  .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
-  .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; }
+  .saved::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; border-top-left-radius: 4px; }
+  .saved::after { right: 0; bottom: 0; border-width: 0 1.5px 1.5px 0; border-bottom-right-radius: 4px; }
   .label { font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
   .big { font: 600 30px/1.1 var(--mono); font-variant-numeric: tabular-nums; text-shadow: 0 0 18px rgb(217 119 87 / .35); }
   .sub { font: 11px var(--mono); color: var(--muted); }
@@ -72,117 +93,232 @@
   @keyframes type { from { max-width: 0; } to { max-width: 80ch; } }
   @keyframes caret { 50% { border-color: transparent; } }
   .roster { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font: 11px var(--mono); }
-  .roster li { display: grid; grid-template-columns: 16px auto auto 1fr; gap: 8px; align-items: center; padding: 3px 10px 3px 6px;
+  .roster li { display: grid; grid-template-columns: 16px auto auto 1fr; gap: 8px; align-items: center; padding: 3px 10px 3px 6px; border-radius: 0 6px 6px 0;
     border-left: 2px solid var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 14%, transparent), transparent 80%); opacity: .55; }
   .roster li.on { opacity: 1; }
   .roster .ic { color: var(--c); display: flex; }
   .roster .at { color: var(--muted); }
   .roster .task { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34ch; }
 
-  #side { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; background: #1e1d19; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-  .head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 8px var(--sage); animation: blink 2s ease-in-out infinite; }
+  /* panel chrome */
+  .head { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line-soft); flex: none; }
+  .head .ttl { font: 600 12.5px var(--sans); letter-spacing: .01em; color: var(--text); white-space: nowrap; }
+  .head .ic { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: var(--honey); background: rgb(242 165 22 / .1); flex: none; }
+  .head .meta { font: 11px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .iconbtn { all: unset; cursor: pointer; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--muted); flex: none; transition: background .15s, color .15s; }
+  .iconbtn:hover { color: var(--honey); background: rgb(242 165 22 / .1); }
+  .iconbtn:focus-visible, .btn:focus-visible { outline: 2px solid var(--honey); outline-offset: 1px; }
+  .btn { all: unset; cursor: pointer; white-space: nowrap; font: 500 11px var(--sans); color: var(--muted); padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); transition: color .15s, border-color .15s, background .15s; }
+  .btn:hover { color: var(--honey); border-color: rgb(242 165 22 / .5); background: rgb(242 165 22 / .06); }
+  .btn.warn:hover { color: var(--clay); border-color: rgb(217 119 87 / .5); background: rgb(217 119 87 / .06); }
+  /* toggle chips (the inputs stay, for their change handlers) */
+  .tog { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; border-radius: 999px; border: 1px solid var(--line);
+    color: var(--muted); font: 500 11px var(--sans); cursor: pointer; user-select: none; transition: color .15s, border-color .15s, background .15s; }
+  .tog input { position: absolute; opacity: 0; pointer-events: none; }
+  .tog::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .45; transition: box-shadow .15s, opacity .15s; }
+  .tog:hover { color: var(--text); border-color: #4a473f; }
+  .tog:has(input:checked) { color: var(--honey); border-color: rgb(242 165 22 / .45); background: rgb(242 165 22 / .1); }
+  .tog:has(input:checked)::before { opacity: 1; box-shadow: 0 0 6px currentColor; }
+  .tog.danger:has(input:checked) { color: var(--clay); border-color: rgb(217 119 87 / .5); background: rgb(217 119 87 / .1); }
+  .tog:has(input:focus-visible) { outline: 2px solid var(--honey); outline-offset: 1px; }
+  select { appearance: none; -webkit-appearance: none; min-width: 0; background: var(--well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a59b' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+    color: var(--text); border: 1px solid var(--line); border-radius: 9px; font: 12px var(--sans); padding: 5px 26px 5px 10px; outline: none; cursor: pointer; }
+  select:hover, select:focus { border-color: rgb(242 165 22 / .5); }
+  option { background: var(--panel-bg); }
+  code { font: 0.92em var(--mono); background: rgb(240 238 230 / .07); padding: 0 4px; border-radius: 4px; }
+
+  /* commands (right) */
+  #side { grid-area: side; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--sage); box-shadow: 0 0 8px var(--sage); animation: blink 2s ease-in-out infinite; flex: none; }
   .dot.off { background: var(--muted); box-shadow: none; animation: none; }
   @keyframes blink { 50% { opacity: .35; } }
-  .head .proj { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; }
-  .projbar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--line); font: 11px var(--mono); color: var(--muted); }
-  .projbar select { flex: 1; min-width: 0; background: #1a1915; color: var(--text); border: 1px solid var(--line); border-radius: 4px; font: 11px var(--mono); padding: 2px 4px; }
+  #side .head .proj { flex: 1; min-width: 0; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+  .projbar { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; font: 11px var(--mono); color: var(--muted); }
+  .projbar select { flex: 1; }
   .projbar .wts { white-space: nowrap; }
-  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; color: var(--honey); border: 1px solid var(--honey); padding: 0 6px; border-radius: 4px; }
+  .projbar .other { all: unset; cursor: pointer; white-space: nowrap; font: 500 11px var(--sans); color: var(--honey); border: 1px solid rgb(242 165 22 / .5); background: rgb(242 165 22 / .08); padding: 4px 9px; border-radius: 8px; }
   .projbar .other[hidden] { display: none; }
-  .head label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--muted); }
-  .tools { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
-  .tools .legend { flex: 1; padding: 0; border: 0; }
-  .tools button { all: unset; cursor: pointer; white-space: nowrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px; }
-  .tools button:hover { color: var(--honey); border-color: var(--honey); }
-  .head button { all: unset; cursor: pointer; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; }
-  .head button:hover { color: var(--honey); border-color: var(--honey); }
-  .head input { accent-color: var(--honey); margin: 0; }
-  .legend { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--line); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+  .tools { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
+  .tools .legend { flex: 1; }
+  .legend { display: flex; gap: 4px 10px; flex-wrap: wrap; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
   .legend i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
-  #log { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
-  .entry { padding: 9px 14px; border-bottom: 1px solid #2b2a25; }
+  #log { flex: 1; min-height: 0; margin: 0; padding: 6px 6px 10px; list-style: none; }
+  .entry { padding: 8px 10px; border-radius: 10px; transition: background .15s; }
+  .entry + .entry { margin-top: 2px; }
+  .entry:hover { background: rgb(240 238 230 / .035); }
   .entry.fresh { animation: fresh 1.6s ease-out; }
   @keyframes fresh { from { background: rgb(217 119 87 / .16); } }
   .row { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-  .time { color: var(--muted); font: 11px var(--mono); flex: none; }
+  .time { color: var(--faint); font: 11px var(--mono); flex: none; }
   .cmd { font: 600 11px var(--mono); flex: none; }
   .args { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
   .sv { margin-left: auto; flex: none; font: 11px var(--mono); color: var(--sage); }
   .who { display: flex; align-items: center; gap: 4px; margin-top: 2px; font: 11px var(--mono); color: var(--c); }
-  .files { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 8px; }
-  .files button { all: unset; cursor: pointer; color: var(--honey); font-size: 12px; }
-  .files button:hover { text-decoration: underline; }
+  .files { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .files button { all: unset; cursor: pointer; color: var(--honey); font: 11px var(--mono); padding: 1px 7px; border-radius: 6px; background: rgb(242 165 22 / .08); }
+  .files button:hover { background: rgb(242 165 22 / .18); }
+  .files span { font: 11px var(--mono); color: var(--muted); align-self: center; }
   .empty { padding: 20px 14px; color: var(--muted); }
-  #tip { position: fixed; pointer-events: none; padding: 4px 8px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); font: 11px var(--mono); display: none; z-index: 5; }
-  #wait { position: fixed; inset: 0 360px 0 var(--pl); display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); }
-  #gpu { position: fixed; left: calc(var(--pl) + 16px); bottom: 12px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .6; }
+  #tip { position: fixed; pointer-events: none; padding: 5px 9px; background: rgb(26 25 21 / .95); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / .4); font: 11px var(--mono); display: none; z-index: 5; }
+  #wait { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--muted); font: 13px var(--mono); z-index: 2; background: var(--bg); }
+  #gpu { position: absolute; right: 14px; bottom: 10px; font: 10px var(--mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; opacity: .5; pointer-events: none; }
 
   /* plan board (left) */
-  #plan { position: fixed; top: 0; left: 0; bottom: 0; width: var(--pl); display: none; flex-direction: column; z-index: 2;
-    background: rgb(30 29 25 / 0.92); backdrop-filter: blur(6px); border-right: 1px solid var(--line); overflow: hidden; transition: width .25s ease; }
+  #plan { grid-area: plan; display: none; }
   body.plan #plan { display: flex; }
-  #plan .head { padding: 12px 10px 12px 14px; }
-  #plan .ptitle { flex: 1; min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font: 600 12px var(--sans); }
-  #plan .head .k { color: var(--honey); }
-  .prog { padding: 9px 14px 10px; border-bottom: 1px solid var(--line); font: 10px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
-  .prog .bar { height: 4px; margin-top: 6px; border-radius: 2px; background: #2b2a25; overflow: hidden; }
-  .prog .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--honey), var(--sage)); box-shadow: 0 0 8px rgb(242 165 22 / .4); transition: width .6s ease; }
+  #plan .ptitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .prog { padding: 10px 14px 12px; border-bottom: 1px solid var(--line-soft); font: 10px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; flex: none; }
+  .prog .bar { height: 5px; margin-top: 7px; border-radius: 3px; background: #2b2a25; overflow: hidden; }
+  .prog .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--honey), var(--sage)); box-shadow: 0 0 8px rgb(242 165 22 / .4); transition: width .6s ease; }
   .prog b { color: var(--text); font-weight: 600; }
-  #planbody { flex: 1; overflow-y: auto; padding-bottom: 12px; }
-  .psec > h4 { all: unset; display: flex; align-items: center; gap: 6px; padding: 10px 14px 5px; font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  #planbody { flex: 1; min-height: 0; padding: 2px 6px 12px; }
+  .psec > h4 { all: unset; display: flex; align-items: center; gap: 6px; padding: 12px 8px 6px; font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
   .psec > h4.fold { cursor: pointer; }
   .psec > h4.fold:hover { color: var(--honey); }
   .psec > h4 .n { margin-left: auto; letter-spacing: 0; }
   .psec > h4 .tw { display: inline-block; width: 8px; transition: transform .15s; }
   .psec.closed > h4 .tw { transform: rotate(-90deg); }
   .psec.closed > ul, .psec.closed > .padd { display: none; }
-  .psec ul { list-style: none; margin: 0; padding: 0; }
-  .pi { display: grid; grid-template-columns: 14px auto 1fr; gap: 3px 7px; align-items: start; padding: 5px 12px 5px 12px; border-left: 2px solid transparent; }
-  .pi .cb { width: 12px; height: 12px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 3px; display: grid; place-items: center; }
-  .pi .id { font: 11px var(--mono); color: var(--muted); padding-top: 1px; }
+  .psec ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .pi { position: relative; display: grid; grid-template-columns: 14px auto 1fr; gap: 3px 7px; align-items: start; padding: 6px 8px; border-radius: 9px; transition: background .15s; }
+  .pi:hover { background: rgb(240 238 230 / .035); }
+  .pi .cb { width: 13px; height: 13px; margin-top: 2px; border: 1.5px solid var(--faint); border-radius: 4px; display: grid; place-items: center; cursor: pointer; transition: border-color .15s; }
+  .pi .cb:hover { border-color: var(--honey); }
+  .pi .id { font: 11px var(--mono); color: var(--faint); padding-top: 1px; }
   .pi .tx { min-width: 0; overflow-wrap: anywhere; }
   .pi .meta { grid-column: 3; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: center; font: 10.5px var(--mono); color: var(--muted); }
   .pi .note { grid-column: 3; font-size: 11.5px; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px 0 4px; border-radius: 999px; border: 1px solid var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px 0 4px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c) 60%, transparent); color: var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); }
   .chip svg { filter: drop-shadow(0 0 3px var(--c)); }
-  .pi.doing { border-left-color: var(--honey); background: linear-gradient(90deg, rgb(242 165 22 / .13), transparent 85%); }
+  .pi.doing { background: linear-gradient(90deg, rgb(242 165 22 / .13), rgb(242 165 22 / .03) 85%); box-shadow: inset 2px 0 0 var(--honey); }
   .pi.doing .cb { border-color: var(--honey); animation: blink 2s ease-in-out infinite; }
-  .pi.doing .cb::after { content: ""; width: 6px; height: 6px; border-radius: 1px; background: var(--honey); }
+  .pi.doing .cb::after { content: ""; width: 6px; height: 6px; border-radius: 1.5px; background: var(--honey); }
   .pi.done { opacity: .5; }
   .pi.done .tx { text-decoration: line-through; text-decoration-color: rgb(168 165 155 / .7); }
   .pi.done .cb { border-color: var(--sage); background: rgb(143 168 118 / .2); }
   .pi.done .cb::after { content: ""; width: 3px; height: 6px; margin-top: -2px; border: solid var(--sage); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .pi.changed { animation: pchanged 1.8s ease-out; }
-  .pi { position: relative; }
-  .pi .cb { cursor: pointer; }
-  .pi .cb:hover { border-color: var(--honey); }
   .pi.skipped { opacity: .45; }
   .pi.skipped .tx { text-decoration: line-through; text-decoration-style: dashed; }
   .pi.skipped .cb { border-style: dashed; }
   .pi.skipped .cb::after { content: ""; width: 6px; height: 1.5px; background: var(--muted); }
-  .pi .acts { position: absolute; top: 3px; right: 6px; display: none; gap: 2px; background: rgb(30 29 25 / .95); border-radius: 4px; }
+  .pi .acts { position: absolute; top: 4px; right: 6px; display: none; gap: 2px; padding: 1px; background: var(--card-hi); border: 1px solid var(--line-soft); border-radius: 7px; box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
   .pi:hover .acts { display: flex; }
-  .pi .acts button, .padd button { all: unset; cursor: pointer; padding: 1px 5px; font: 11px var(--mono); color: var(--muted); border-radius: 3px; }
+  .pi .acts button, .padd button { all: unset; cursor: pointer; padding: 1px 6px; font: 11px var(--mono); color: var(--muted); border-radius: 5px; }
   .pi .acts button:hover, .padd button:hover { color: var(--honey); background: rgb(242 165 22 / .12); }
-  .pi input.ed, .padd input { min-width: 0; width: 100%; box-sizing: border-box; background: #23221e; color: var(--text); border: 1px solid var(--honey); border-radius: 3px; font: inherit; padding: 1px 4px; outline: none; }
-  .padd { display: flex; padding: 2px 12px 4px 33px; }
-  .padd input { border-color: var(--line); }
-  .padd input:focus { border-color: var(--honey); }
+  .pi input.ed, .padd input { min-width: 0; width: 100%; box-sizing: border-box; background: var(--well); color: var(--text); border: 1px solid var(--honey); border-radius: 7px; font: inherit; padding: 3px 7px; outline: none; }
+  .padd { display: flex; padding: 4px 8px 4px 29px; }
+  .padd input { border-color: transparent; background: transparent; color: var(--muted); }
+  .padd input:hover { background: var(--well); }
+  .padd input:focus { border-color: rgb(242 165 22 / .6); background: var(--well); color: var(--text); }
   @keyframes pchanged { from { background: rgb(242 165 22 / .32); box-shadow: inset 2px 0 0 var(--honey); } }
-  .psec .none { padding: 2px 14px 4px 33px; color: var(--muted); font: 11px var(--mono); opacity: .6; }
+  .psec .none { padding: 2px 8px 4px 29px; color: var(--muted); font: 11px var(--mono); opacity: .6; }
   /* collapsed: a thin strip with the progress */
-  #plan .mini { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; }
+  #plan .mini { display: none; flex: 1; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; color: var(--muted); }
   body.planmin #plan > :not(.mini) { display: none; }
   body.planmin #plan .mini { display: flex; }
   #plan .mini .vbar { flex: 1; width: 4px; border-radius: 2px; background: #2b2a25; display: flex; flex-direction: column-reverse; overflow: hidden; max-height: 240px; }
   #plan .mini .vbar i { display: block; width: 100%; background: linear-gradient(0deg, var(--honey), var(--sage)); transition: height .6s ease; }
   #plan .mini .vt { writing-mode: vertical-rl; transform: rotate(180deg); font: 10px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
   #plan .mini .vt b { color: var(--text); font-weight: 600; letter-spacing: 0; }
-  #plan .mini:hover .vt { color: var(--honey); }
+  #plan .mini:hover, #plan .mini:hover .vt { color: var(--honey); }
+
+  /* message board (bottom) */
+  #board { grid-area: board; }
+  #bgrip { position: absolute; left: 0; right: 0; top: 0; height: 7px; cursor: row-resize; z-index: 3; }
+  #bgrip::after { content: ""; position: absolute; left: 50%; top: 3px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: var(--line); opacity: 0; transition: opacity .15s; }
+  #bgrip:hover::after, body.resizing #bgrip::after { opacity: 1; background: var(--honey); }
+  body.boardmin #bgrip { display: none; }
+  #bhead { border-bottom-color: var(--line-soft); }
+  body.boardmin #bhead { cursor: pointer; border-bottom-color: transparent; }
+  body.boardmin #bhead:hover .ttl { color: var(--honey); }
+  #bhead .meta { flex: 1; }
+  #bprev { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  #bprev b { color: var(--c); font: 600 11px var(--mono); margin-right: 6px; }
+  body.boardmin #bprev { display: block; }
+  body.boardmin #bhead .meta { display: none; }
+  .unread { font: 600 10.5px var(--mono); color: #1a1915; background: var(--honey); border-radius: 999px; padding: 1px 7px; box-shadow: 0 0 10px rgb(242 165 22 / .45); flex: none; }
+  .unread[hidden] { display: none; }
+  #bmin svg { transition: transform .25s var(--ease); }
+  body.boardmin #bmin svg { transform: rotate(180deg); }
+  body.boardmin #board > :not(#bhead) { display: none; }
+  #bwrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  #msgs { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 12px 14px 8px; display: flex; flex-direction: column; gap: 6px; }
+  #msgs > :first-child { margin-top: auto; }
+  .bhint { margin: auto; text-align: center; color: var(--muted); font-size: 12px; padding: 16px; }
+  .bhint code { color: var(--honey); }
+  .msg { --c: var(--muted); display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 9px; align-self: flex-start; max-width: min(720px, 86%); position: relative; }
+  .msg.cont { margin-top: -3px; }
+  .msg.cont .av { visibility: hidden; height: 0; }
+  .msg .av { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--c);
+    background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
+  .msg .av svg { filter: drop-shadow(0 0 3px var(--c)); }
+  .msg .bub { min-width: 0; background: var(--card); border: 1px solid var(--line-soft); border-radius: 4px 14px 14px 14px; padding: 6px 12px 8px; transition: border-color .2s, box-shadow .2s; }
+  .msg.cont .bub { border-top-left-radius: 14px; }
+  .msg .mh { display: flex; align-items: baseline; gap: 6px; font: 11px var(--mono); color: var(--muted); margin-bottom: 1px; white-space: nowrap; }
+  .msg.cont .mh .from, .msg.cont .mh .to { display: none; }
+  .msg .from { color: var(--c); font-weight: 600; }
+  .msg .to { display: inline-flex; align-items: center; gap: 3px; color: var(--tc); }
+  .msg .to i { font-style: normal; color: var(--faint); }
+  .msg .t { color: var(--faint); margin-left: auto; padding-left: 10px; }
+  .msg .mid { color: var(--faint); }
+  .msg .ref { color: var(--honey); cursor: pointer; }
+  .msg .ref:hover { text-decoration: underline; }
+  .msg .mt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+  .msg .quote { display: block; margin: 3px 0 5px; padding: 2px 8px; border-left: 2px solid var(--qc); border-radius: 2px 6px 6px 2px; background: rgb(240 238 230 / .035);
+    font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .msg .quote b { color: var(--qc); font: 600 10.5px var(--mono); margin-right: 5px; }
+  .msg .quote:hover { background: rgb(240 238 230 / .06); }
+  .msg.reply { margin-left: 30px; }
+  .msg .tag { font: 600 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 0 6px; border-radius: 999px; }
+  .msg.ask .tag { color: #1a1915; background: var(--honey); }
+  .msg.ask.answered .tag { color: var(--sage); background: rgb(143 168 118 / .15); }
+  .msg.ask:not(.answered) .bub { border-color: rgb(242 165 22 / .55); background: linear-gradient(180deg, rgb(242 165 22 / .09), rgb(242 165 22 / .03)), var(--card);
+    box-shadow: 0 0 0 3px rgb(242 165 22 / .07), 0 0 22px rgb(242 165 22 / .1); }
+  .msg.done .bub { border-color: rgb(143 168 118 / .35); }
+  .msg.me { align-self: flex-end; grid-template-columns: minmax(0, 1fr) 28px; }
+  .msg.me .av { order: 2; }
+  .msg.me .bub { border-radius: 14px 4px 14px 14px; background: color-mix(in srgb, var(--honey) 8%, var(--card)); border-color: rgb(242 165 22 / .16); }
+  .msg.me.cont .bub { border-top-right-radius: 14px; }
+  .msg.me.reply { margin-left: 0; margin-right: 30px; }
+  .msg .mact { position: absolute; top: -9px; right: 8px; display: none; gap: 2px; padding: 1px; background: var(--card-hi); border: 1px solid var(--line-soft); border-radius: 7px; box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
+  .msg:hover .mact { display: flex; }
+  .msg .mact button { all: unset; cursor: pointer; font: 11px var(--sans); color: var(--muted); padding: 1px 8px; border-radius: 5px; }
+  .msg .mact button:hover { color: var(--honey); background: rgb(242 165 22 / .12); }
+  .msg.flash .bub { animation: flash 1.4s ease-out; }
+  .msg.new .bub { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 3px rgb(242 165 22 / .35); border-color: var(--honey); } }
+  #bjump { all: unset; z-index: 2; position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    cursor: pointer; font: 500 11px var(--sans); color: #1a1915; background: var(--honey); padding: 3px 12px; border-radius: 999px; box-shadow: 0 4px 14px rgb(0 0 0 / .4); }
+  #bjump[hidden] { display: none; }
+  #bform { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px 10px; }
+  #bform .field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; background: var(--well); border: 1px solid var(--line); border-radius: 12px; padding: 3px 4px 3px 6px; transition: border-color .15s, box-shadow .15s; }
+  #bform .field:focus-within { border-color: rgb(242 165 22 / .55); box-shadow: 0 0 0 3px rgb(242 165 22 / .08); }
+  #bform select { flex: none; max-width: 150px; padding: 4px 24px 4px 9px; border-radius: 8px; background-color: var(--card); border-color: transparent; font-size: 11.5px; }
+  #btext { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--text); font: 13px var(--sans); padding: 6px 2px; }
+  #btext::placeholder { color: var(--faint); }
+  #bre { display: inline-flex; align-items: center; gap: 4px; flex: none; max-width: 200px; font: 11px var(--mono); color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); border-radius: 7px; padding: 2px 4px 2px 8px; }
+  #bre[hidden] { display: none; }
+  #bre span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #bre button { all: unset; cursor: pointer; color: var(--muted); padding: 0 4px; border-radius: 4px; }
+  #bre button:hover { color: var(--text); background: rgb(240 238 230 / .08); }
+  #bform .tog { padding: 3px 9px 3px 7px; }
+  #bsend { all: unset; cursor: pointer; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: #1a1915; background: var(--honey); transition: filter .15s, transform .1s, opacity .15s; }
+  #bsend:hover { filter: brightness(1.1); }
+  #bsend:active { transform: scale(.94); }
+  #bsend:disabled { opacity: .35; cursor: default; filter: none; }
+  #berr { font: 11px var(--mono); color: var(--clay); padding: 0 14px 6px; }
+  #berr:empty { display: none; }
 </style>
 </head>
 <body>
+<aside id="plan" class="panel">
+  <div class="head"><span class="ic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18h2"/></svg></span><span class="ttl ptitle" id="ptitle"></span><button class="iconbtn" id="pmin" title="Collapse the plan board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg></button></div>
+  <div class="prog" id="pprog"></div>
+  <div id="planbody" class="scroll"></div>
+  <div class="mini" id="pmini" title="Show the plan board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg><div class="vbar"><i id="pvbar"></i></div><span class="vt" id="pvt"></span></div>
+</aside>
 <div id="stage">
   <div id="grid"></div>
   <canvas id="gl"></canvas>
@@ -190,15 +326,42 @@
   <div id="vignette"></div>
   <div id="badges"></div>
   <div id="snips"></div>
+  <div id="hud"></div>
+  <div id="gpu"></div>
+  <div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
 </div>
-<div id="hud"></div>
-<aside id="side">
+<section id="board" class="panel">
+  <div id="bgrip" title="Drag to resize"></div>
+  <div class="head" id="bhead">
+    <span class="ic"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></span>
+    <span class="ttl">Board</span><span class="unread" id="bunread" hidden></span>
+    <span class="meta" id="bmeta"></span><span id="bprev"></span>
+    <button class="iconbtn" id="bmin" title="Collapse the message board"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+  <div id="bwrap">
+    <ol id="msgs" class="scroll"></ol>
+    <button id="bjump" hidden></button>
+  </div>
+  <div id="berr"></div>
+  <form id="bform" autocomplete="off">
+    <div class="field">
+      <select id="bto" title="Who the message is for"><option value="">everyone</option></select>
+      <span id="bre" hidden><span id="bretx"></span><button type="button" id="brex" title="Cancel the reply (Esc)">✕</button></span>
+      <input id="btext" placeholder="Write to the agents…  (Enter to send)" maxlength="2000" />
+    </div>
+    <label class="tog" title="A question that needs an answer: shown highlighted until someone replies"><input type="checkbox" id="bask" /> ask</label>
+    <button id="bsend" type="submit" title="Send (Enter)" disabled><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </form>
+</section>
+<aside id="side" class="panel">
   <div class="head">
-    <span class="dot" id="dot"></span><span>Live</span><span class="proj" id="proj"></span>
-    <label title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
-    <label title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
-    <label title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
-    <label title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <span class="dot" id="dot"></span><span class="ttl">Live</span><span class="meta proj" id="proj"></span>
+  </div>
+  <div class="toggles">
+    <label class="tog" title="Move the camera to each new file when it is off screen"><input type="checkbox" id="follow" checked /> follow</label>
+    <label class="tog" title="Only touched files and their closest neighbours"><input type="checkbox" id="focus" /> focus</label>
+    <label class="tog" title="Pop up the code that humle edits and Claude's Edit/Write insert"><input type="checkbox" id="code" checked /> code</label>
+    <label class="tog danger" title="Stop taking updates"><input type="checkbox" id="pause" /> pause</label>
   </div>
   <div class="projbar">
     <select id="projsel" title="Which project to show. auto: stay on the current one while it is active, move to another only after it has been quiet for a while. Worktrees of a repo show on its graph."></select>
@@ -207,21 +370,12 @@
   </div>
   <div class="tools">
     <div class="legend" id="legend"></div>
-    <button id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
-    <button id="clear" title="Clear this project's history (humle clear)">clear</button>
+    <button class="btn" id="idle" title="Remove agents that are not active right now (humle agent --prune)">clear idle</button>
+    <button class="btn warn" id="clear" title="Clear this project's history (humle clear)">clear</button>
   </div>
-  <ol id="log"></ol>
-</aside>
-<aside id="plan">
-  <div class="head"><span class="k">☰</span><span class="ptitle" id="ptitle"></span><button id="pmin" title="Collapse the plan board">‹</button></div>
-  <div class="prog" id="pprog"></div>
-  <div id="planbody"></div>
-  <div class="mini" id="pmini" title="Show the plan board"><span>›</span><div class="vbar"><i id="pvbar"></i></div><span class="vt" id="pvt"></span></div>
+  <ol id="log" class="scroll"></ol>
 </aside>
 <div id="tip"></div>
-<div id="wait">waiting for humle…<br /><br />run any humle command in a project</div>
-<div id="gpu"></div>
-
 <script type="module">
 "use strict";
 /* ================= constants ================= */
@@ -977,6 +1131,211 @@ function renderPlan() {
   }).join("");
 }
 
+/* ================= scroll fades ================= */
+// Scrollbars are hidden: a list fades at an edge while there is more beyond it.
+function fadeScroll(el) {
+  const upd = () => {
+    const top = el.scrollTop, rest = el.scrollHeight - el.clientHeight - top;
+    el.style.setProperty("--ft", top > 2 ? Math.min(28, top) + "px" : "0px");
+    el.style.setProperty("--fb", rest > 2 ? Math.min(28, rest) + "px" : "0px");
+  };
+  el.addEventListener("scroll", upd, { passive: true });
+  new ResizeObserver(upd).observe(el);
+  new MutationObserver(upd).observe(el, { childList: true, subtree: true });
+  upd();
+}
+document.querySelectorAll(".scroll").forEach(fadeScroll);
+
+/* ================= message board (/humle-board.json; posts POST /humle-board) ================= */
+// Agents write with `humle msg`; the user writes here as "you". Asks stay
+// highlighted until a reply (re) exists.
+const BOARD = { repo: null, json: "", msgs: [], busy: false, key: "", re: null, toKey: "", seen: 0, lastId: 0, missing: true };
+const boardMin = (on) => {
+  document.body.classList.toggle("boardmin", on);
+  localStorage.setItem("humle.board.min", on ? "1" : "");
+  if (!on) requestAnimationFrame(() => { toBottom(); markSeen(); });
+};
+boardMin(localStorage.getItem("humle.board.min") === "1");
+{ const h = Number(localStorage.getItem("humle.board.h")); if (h > 0) document.body.style.setProperty("--bh-open", h + "px"); }
+$("bmin").onclick = (e) => { e.stopPropagation(); boardMin(!document.body.classList.contains("boardmin")); };
+$("bhead").onclick = () => { if (document.body.classList.contains("boardmin")) boardMin(false); };
+// drag the top edge to resize
+$("bgrip").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  const grip = e.currentTarget, y0 = e.clientY, h0 = $("board").getBoundingClientRect().height;
+  grip.setPointerCapture(e.pointerId);
+  document.body.classList.add("resizing");
+  const move = (ev) => {
+    const h = Math.round(Math.max(120, Math.min(window.innerHeight * 0.7, h0 + y0 - ev.clientY)));
+    document.body.style.setProperty("--bh-open", h + "px");
+  };
+  const up = () => {
+    grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up);
+    document.body.classList.remove("resizing");
+    localStorage.setItem("humle.board.h", parseInt(document.body.style.getPropertyValue("--bh-open")) || "");
+  };
+  grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", up); grip.addEventListener("pointercancel", up);
+});
+
+/** "core ⎇ wt" → "core": the board knows agents by their plain names. */
+const plainName = (n) => n.split(WT)[0];
+const ago = (ts) => {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 45) return "now";
+  if (s < 3600) return Math.round(s / 60) + "m";
+  if (s < 86400) return Math.round(s / 3600) + "h";
+  return new Date(ts).toLocaleDateString([], { month: "short", day: "numeric" });
+};
+/** Message text: escaped, `code` spans, #12 links to that message. */
+const msgText = (t) => esc(t).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/(^|\s)#(\d+)\b/g, '$1<a class="ref" data-ref="$2">#$2</a>');
+const atBottom = () => { const el = $("msgs"); return el.scrollHeight - el.scrollTop - el.clientHeight < 40; };
+const toBottom = () => { const el = $("msgs"); el.scrollTop = el.scrollHeight; };
+const seenKey = () => "humle.board.seen." + (BOARD.repo ?? "");
+
+function markSeen() {
+  if (document.body.classList.contains("boardmin") || document.hidden || !atBottom()) return;
+  const top = BOARD.msgs.at(-1)?.id ?? 0;
+  if (top > BOARD.seen) { BOARD.seen = top; localStorage.setItem(seenKey(), String(top)); }
+  renderUnread();
+}
+function renderUnread() {
+  const n = BOARD.msgs.filter((m) => m.id > BOARD.seen && m.from !== "you").length;
+  $("bunread").hidden = !n;
+  $("bunread").textContent = n > 99 ? "99+" : String(n);
+  $("bunread").title = `${n} unread`;
+  const jump = $("bjump"), below = BOARD.msgs.filter((m) => m.id > BOARD.seen).length;
+  jump.hidden = !below || atBottom();
+  jump.textContent = `↓ ${below} new`;
+  const title = document.title.replace(/^\(\d+\+?\) /, "");
+  document.title = n ? `(${n}) ${title}` : title;
+}
+$("msgs").addEventListener("scroll", () => { if (atBottom()) markSeen(); else renderUnread(); }, { passive: true });
+document.addEventListener("visibilitychange", markSeen);
+$("bjump").onclick = () => { $("msgs").scrollTo({ top: $("msgs").scrollHeight, behavior: "smooth" }); };
+
+async function pollBoard(repo) {
+  if (BOARD.busy) return;
+  if (repo !== BOARD.repo) {
+    BOARD.repo = repo; BOARD.json = ""; BOARD.key = ""; BOARD.msgs = []; BOARD.lastId = 0;
+    const seen = localStorage.getItem(seenKey());
+    BOARD.seen = seen === null ? null : Number(seen); setReply(null); // null: first visit, all of it counts as read
+  }
+  if (!repo) { showBoard(null); return; }
+  BOARD.busy = true;
+  try {
+    const res = await fetch(`/humle-board.json?root=${encodeURIComponent(repo)}&t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) { showBoard(null); return; }
+    const text = await res.text();
+    if (text === BOARD.json) return;
+    const data = JSON.parse(text);
+    BOARD.json = text;
+    showBoard(Array.isArray(data?.messages) ? data.messages : null);
+  } catch { /* keep what is shown */ } finally { BOARD.busy = false; }
+}
+function showBoard(msgs) {
+  BOARD.missing = !msgs;
+  BOARD.msgs = (msgs ?? []).filter((m) => m && m.id != null).sort((a, b) => a.id - b.id);
+  if (!msgs) BOARD.json = "";
+  if (BOARD.seen === null && !msgs) BOARD.seen = 0; // no board yet: what comes is new
+  if (BOARD.seen === null && msgs) { BOARD.seen = BOARD.msgs.at(-1)?.id ?? 0; localStorage.setItem(seenKey(), String(BOARD.seen)); }
+  renderBoard();
+}
+function renderBoard() {
+  const key = BOARD.json + "|" + BOARD.missing + "|" + [...S.agentColor].join();
+  renderTo();
+  if (key === BOARD.key) { refreshTimes(); renderUnread(); return; }
+  BOARD.key = key;
+  const list = $("msgs"), stick = atBottom() || !list.childElementCount, prevLast = BOARD.lastId;
+  const msgs = BOARD.msgs, byId = new Map(msgs.map((m) => [m.id, m]));
+  const answered = new Set(msgs.filter((m) => m.re != null).map((m) => m.re));
+  const openAsks = msgs.filter((m) => m.kind === "ask" && !answered.has(m.id)).length;
+  $("bmeta").textContent = msgs.length ? `${msgs.length} message${msgs.length > 1 ? "s" : ""}${openAsks ? ` · ${openAsks} open ask${openAsks > 1 ? "s" : ""}` : ""}` : "";
+  const last = msgs.at(-1);
+  $("bprev").innerHTML = last ? `<b style="--c:${agentHue(last.from)}">${esc(shownName(last.from))}</b>${esc(last.text)}` : `<span>agents talk here</span>`;
+  if (!msgs.length) {
+    list.innerHTML = `<li class="bhint">No messages yet. Agents talk here with <code>humle msg "text"</code>,<br />ask with <code>humle msg "…" --ask</code>; you can write below.</li>`;
+  } else {
+    let prev = null;
+    list.innerHTML = msgs.map((m) => {
+      const from = String(m.from ?? "agent"), me = from === "you", c = me ? "var(--honey)" : agentHue(from);
+      const parent = m.re != null ? byId.get(m.re) : null;
+      const cont = prev && prev.from === m.from && m.re == null && prev.to === m.to && m.ts - prev.ts < 3 * 60 * 1000 && m.kind !== "ask";
+      prev = m;
+      const ask = m.kind === "ask", done = answered.has(m.id);
+      const cls = ["msg", me && "me", cont && "cont", m.re != null && "reply", ask && "ask", ask && done && "answered", m.kind === "done" && "done", prevLast && m.id > prevLast && "new"].filter(Boolean).join(" ");
+      const to = m.to ? `<span class="to" style="--tc:${m.to === "you" ? "var(--honey)" : agentHue(m.to)}"><i>→</i>${icon(m.to, 10)}${esc(shownName(m.to))}</span>` : "";
+      const quote = m.re != null ? `<span class="quote" data-ref="${esc(m.re)}" style="--qc:${parent ? (parent.from === "you" ? "var(--honey)" : agentHue(parent.from)) : "var(--faint)"}" title="Show #${esc(m.re)}"><b>↳ ${parent ? esc(shownName(parent.from)) : "#" + esc(m.re)}</b>${parent ? esc(parent.text) : "(not loaded)"}</span>` : "";
+      const tag = ask ? `<span class="tag">${done ? "answered" : "? ask"}</span>` : "";
+      return `<li class="${cls}" data-id="${esc(m.id)}" style="--c:${c}">
+        <span class="av" title="${esc(from)}">${icon(from, 14)}</span>
+        <div class="bub"><div class="mh"><span class="from">${esc(shownName(from))}</span>${to}${tag}<span class="t" data-ts="${Number(m.ts) || 0}" title="${m.ts ? new Date(m.ts).toLocaleString() : ""}">${m.ts ? ago(m.ts) : ""}</span><span class="mid">#${esc(m.id)}</span></div>${quote}<div class="mt">${msgText(m.text ?? "")}</div></div>
+        <span class="mact"><button data-act="reply" title="Reply to #${esc(m.id)}">↩ reply</button></span>
+      </li>`;
+    }).join("");
+  }
+  BOARD.lastId = last?.id ?? 0;
+  if (stick) toBottom();
+  markSeen(); renderUnread();
+}
+function refreshTimes() { for (const el of $("msgs").querySelectorAll(".t[data-ts]")) { const ts = Number(el.dataset.ts); if (ts) { const t = ago(ts); if (el.textContent !== t) el.textContent = t; } } }
+/** The "to" choices: everyone, the agents on the graph and the ones on the board. */
+function renderTo() {
+  const names = new Set();
+  for (const a of S.agents) if (!unnamed(a.name)) names.add(plainName(a.name));
+  for (const m of BOARD.msgs) { if (m.from && m.from !== "you") names.add(m.from); }
+  const list = [...names].sort(), key = list.join("|");
+  if (key === BOARD.toKey) return;
+  BOARD.toKey = key;
+  const sel = $("bto"), cur = sel.value;
+  sel.innerHTML = `<option value="">everyone</option>` + list.map((n) => `<option value="${esc(n)}">→ ${esc(n)}</option>`).join("");
+  if (cur && !list.includes(cur)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(cur)}">→ ${esc(cur)}</option>`);
+  sel.value = cur;
+}
+function setReply(m) {
+  BOARD.re = m ? m.id : null;
+  $("bre").hidden = !m;
+  if (!m) return;
+  $("bre").style.setProperty("--c", m.from === "you" ? "var(--honey)" : agentHue(m.from));
+  $("bretx").textContent = `↳ #${m.id} ${shownName(m.from)}`;
+  $("bre").title = m.text ?? "";
+  if (m.from !== "you") { BOARD.toKey = ""; renderTo(); if ([...$("bto").options].some((o) => o.value === m.from)) $("bto").value = m.from; }
+  $("btext").focus();
+}
+function flashMsg(id) {
+  const el = $("msgs").querySelector(`.msg[data-id="${CSS.escape(String(id))}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+$("msgs").onclick = (e) => {
+  const ref = e.target.closest("[data-ref]");
+  if (ref) return flashMsg(ref.dataset.ref);
+  const li = e.target.closest(".msg[data-id]");
+  if (li && e.target.closest("[data-act=reply]")) setReply(BOARD.msgs.find((m) => String(m.id) === li.dataset.id));
+};
+$("brex").onclick = () => { setReply(null); $("btext").focus(); };
+$("btext").oninput = () => { $("bsend").disabled = !$("btext").value.trim() || !BOARD.repo; };
+$("btext").onkeydown = (e) => {
+  if (e.key === "Escape") { if (BOARD.re != null) setReply(null); else e.target.blur(); }
+  if (e.key === "Backspace" && !e.target.value && BOARD.re != null) setReply(null);
+};
+$("bform").onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $("btext").value.trim();
+  if (!text || !BOARD.repo) return;
+  const q = new URLSearchParams({ root: BOARD.repo, text, to: $("bto").value, re: BOARD.re ?? "", kind: $("bask").checked ? "ask" : "msg" });
+  $("bsend").disabled = true;
+  try {
+    const res = await fetch(`/humle-board?${q}`, { method: "POST" });
+    if (!res.ok) { $("berr").textContent = `could not post: ${(await res.text()).trim() || res.status}`; $("bsend").disabled = false; return; }
+  } catch (err) { $("berr").textContent = `could not post: ${err}`; $("bsend").disabled = false; return; }
+  $("berr").textContent = "";
+  $("btext").value = ""; $("bask").checked = false; setReply(null);
+  BOARD.json = ""; BOARD.busy = false;
+  await pollBoard(BOARD.repo);
+  toBottom(); markSeen();
+};
+
 /* ================= polling ================= */
 let polling = false;
 async function poll() {
@@ -992,8 +1351,8 @@ async function pollOnce() {
     S.projects = await res.json();
     const gs = groups(), repo = chooseRepo(gs);
     renderPicker(gs, repo);
-    if (!repo) { showPlan(null); return; }
-    pollPlan(repo);
+    if (!repo) { showPlan(null); pollBoard(null); return; }
+    pollPlan(repo); pollBoard(repo);
     doc = await loadRepo(repo);
   } catch { return; }
   if (!doc) return;
@@ -1009,10 +1368,10 @@ async function pollOnce() {
   const since = !firstLoad ? S.lastT : switched ? Date.now() - 10000 : Infinity;
   const fresh = doc.activity.filter((a) => a.t > since);
   S.doc = doc; S.fingerprint = doc.fingerprint; S.lastT = lastT;
-  $("proj").title = home(doc.root);
+  $("proj").title = home(doc.root); $("proj").textContent = base(doc.root);
   document.title = `humle live · ${base(doc.root)}`;
   digest(doc);
-  renderHud(doc); renderLog(doc); renderBadges(); renderPlan();
+  renderHud(doc); renderLog(doc); renderBadges(); renderPlan(); renderBoard();
   // only the newest event pulses; a burst gets no rings at all
   const newest = [...fresh].reverse().find((a) => filesOf(a).length);
   if (newest) {
