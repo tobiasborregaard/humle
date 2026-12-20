@@ -593,6 +593,7 @@ pub fn run(cmd: Cmd) -> anyhow::Result<String> {
             let mut out = format!("{}\n", item.compact());
             if let Some(n) = next {
                 out += &format!("next open: #{} {}\n", n.id.unwrap_or(0), n.text);
+                out += "fresh context: the next item is new work; a lead gives it to a new subagent, a main session ends its turn so the user can /clear, then `humle resume <name>`\n";
             }
             Ok(out)
         }
@@ -637,6 +638,94 @@ pub fn json_for(root: Option<&str>) -> Option<Vec<u8>> {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |d| d.as_millis() as u64);
     serde_json::to_vec(&Plan::parse(&text).to_json(&path, updated)).ok()
+}
+
+
+/// One line for the SessionStart hook after `/clear` or a compaction: the
+/// open plan board and who holds what. None without a board or open items.
+pub fn summary() -> Option<String> {
+    let plan = read(&plan_path().ok()?).ok()??;
+    let open = plan.open_count();
+    if open == 0 {
+        return None;
+    }
+    let doing: Vec<String> = plan
+        .items()
+        .filter(|i| i.state == State::Doing)
+        .map(|i| format!("#{} @{}", i.id.unwrap_or(0), i.owner.as_deref().unwrap_or("?")))
+        .collect();
+    let doing = if doing.is_empty() { String::new() } else { format!(" (in progress: {})", doing.join(", ")) };
+    Some(format!("the plan board \"{}\" has {open} open items{doing}", plan.title().unwrap_or("Plan board")))
+}
+
+/// `humle resume [name]`: everything an agent needs to carry on after its
+/// context was cleared, in one call: its items on the plan board, the next
+/// open one, what the message board holds for it, and the files it touched
+/// last. A name given here is registered again (a cleared session is new).
+pub fn resume(name: Option<String>) -> anyhow::Result<String> {
+    let mut out = String::new();
+    if let Some(n) = &name
+        && live::agent_env().is_none()
+    {
+        crate::hook::agent(Some(n.clone()), None)?;
+    }
+    let me = name.unwrap_or_else(live::agent);
+    out += &format!("you are {me}\n");
+    match read(&plan_path()?)? {
+        Some(plan) => {
+            let done = plan.items().filter(|i| i.state == State::Done).count();
+            let total = plan.items().filter(|i| i.state != State::Skipped).count();
+            out += &format!("plan: {} ({done}/{total} done)\n", plan.title().unwrap_or("Plan board"));
+            let mine: Vec<&Item> = plan.items().filter(|i| i.state == State::Doing && i.owner.as_deref() == Some(me.as_str())).collect();
+            for i in &mine {
+                out += &format!("yours: {}\n", i.compact());
+            }
+            let recent: Vec<&Item> = plan.items().filter(|i| i.state == State::Done && i.owner.as_deref() == Some(me.as_str())).collect();
+            if let Some(i) = recent.last() {
+                out += &format!("your last done: {}\n", i.compact());
+            }
+            if mine.is_empty() {
+                match plan.first_open() {
+                    Some(n) => out += &format!("next open: {} (humle plan take {})\n", n.compact(), n.id.unwrap_or(0)),
+                    None => out += "nothing open on the plan\n",
+                }
+            }
+        }
+        None => out += "no plan board\n",
+    }
+    match crate::board::brief(&me) {
+        Some(b) => out += &format!("board (humle msg --new marks these read):\n{b}"),
+        None => out += "board: nothing new for you\n",
+    }
+    let files = recent_files(&me, 12);
+    if !files.is_empty() {
+        out += &format!("your recent files: {}\n", files.join(" "));
+    }
+    Ok(out)
+}
+
+/// The files `me` read or edited last in this project's live feed, newest first.
+fn recent_files(me: &str, max: usize) -> Vec<String> {
+    let Some(feed) = live::project_root().and_then(|r| live::project_feed(&r)) else { return Vec::new() };
+    let Some(doc) = std::fs::read(feed).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return Vec::new() };
+    let mut out: Vec<String> = Vec::new();
+    for a in doc["activity"].as_array().into_iter().flatten().rev() {
+        if a["agent"].as_str() != Some(me) {
+            continue;
+        }
+        for f in a["edited"].as_array().into_iter().flatten().chain(a["files"].as_array().into_iter().flatten()) {
+            if let Some(f) = f.as_str()
+                && !out.iter().any(|o| o == f)
+            {
+                out.push(f.to_string());
+            }
+        }
+        if out.len() >= max {
+            break;
+        }
+    }
+    out.truncate(max);
+    out
 }
 
 
