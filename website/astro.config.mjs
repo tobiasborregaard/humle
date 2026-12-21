@@ -15,7 +15,7 @@ const sidebar = [
 	},
 	{
 		label: 'Guides',
-		items: ['docs/guides/claude-code', 'docs/guides/agents', 'docs/guides/plan-board', 'docs/guides/message-board', 'docs/guides/live-view', 'docs/guides/languages'],
+		items: ['docs/guides/claude-code', 'docs/guides/agents', 'docs/guides/start', 'docs/guides/plan-board', 'docs/guides/message-board', 'docs/guides/live-view', 'docs/guides/languages'],
 	},
 	{ label: 'Reference', items: ['docs/reference/commands', 'docs/reference/edit'] },
 	{ label: 'Help', items: ['docs/faq'] },

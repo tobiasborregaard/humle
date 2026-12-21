@@ -1,0 +1,47 @@
+---
+title: Agents in tmux
+description: "humle start runs the plan board with Claude Code agents in tmux: one item per fresh session, board messages delivered, a project brief for every agent and a changelog at the end."
+---
+
+`humle start` turns the [plan board](/docs/guides/plan-board/) into work for several Claude Code agents, each in its own tmux pane, each item in a fresh session.
+
+```sh
+humle plan new "login rewrite" < tasks.txt    # one task per line
+humle start --ui --agents 2                    # or: humle start --prompt "goal" to have the first agent write the plan
+```
+
+## What runs where
+
+The tmux session is called `humle-<repo>`. Running `humle start` again attaches to it.
+
+- Window `humle`: `humle watch`, so the [live view](/docs/guides/live-view/) sees every change, and the supervisor, which prints one line per event. `--ui` opens the live view in the browser.
+- Window `agents`: one pane per agent, named `worker-1`, `worker-2`, … or `--names a,b`. Each runs `claude` with `HUMLE_AGENT` set to its name. `--claude-args "..."` is passed to `claude`.
+
+## Fresh context per item
+
+The supervisor takes the next open item for an agent and starts `claude` in its pane with a prompt that names that item. The agent works on it, runs `humle check` and the tests, ticks it with `humle plan done ID --note "..."` and ends its turn. The supervisor then restarts the pane with the next item: a new session rather than `/clear` typed into the old one, so nothing from the last task weighs on the next. Before the restart, the ticked session gets a grace period to finish its last message: until its pane sits idle, at most `--grace` seconds (default 20, `0` for none). A pane that dies with an item hands it back; an item is handed out at most twice.
+
+When the plan has nothing open, the supervisor starts one more session with `humle changelog --prompt`, which updates `CHANGELOG.md` from the done items, their notes and the git log since the plan began, then exits.
+
+## One worktree per agent
+
+By default the agents share one checkout, so give them items that touch different files. With `--worktrees`, every agent works in its own git worktree instead:
+
+- The worktree is `.humle/worktrees/<name>`, on branch `humle/<name>`, kept out of `git status` through `.git/info/exclude`. It is reset to your current branch for every item.
+- The agent commits its work there. When it ticks the item, the supervisor commits anything left over and merges the branch into your branch in the main checkout, one `--no-ff` merge commit per item.
+- A merge that fails is aborted and only that agent pauses. The board tells you to run `git merge humle/<name>` in the main checkout, fix the conflicts and commit; the agent goes on once its branch is merged. The changelog waits for it.
+- Nothing is thrown away: leftovers of an item that was not done are stashed, and unmerged commits are kept on a side branch `humle/<name>-<sha>`.
+
+Merges land in the main checkout while you may be working there: git refuses a merge that would overwrite your uncommitted changes, and the agent pauses as above.
+
+## Messages reach the agents
+
+With the hooks installed (`humle setup`), an agent gets its unread [board messages](/docs/guides/message-board/) after its next tool call, and an agent about to stop is shown them first. The supervisor types messages into the pane of an agent that sits idle. The same Stop hook sends an agent back once when it stops with an item it took but did not tick.
+
+## Project brief
+
+Every session gets `.humle/project.md`, a brief of at most 60 lines (purpose, architecture, conventions, how to build and test, gotchas), from the SessionStart hook. When there is none, the first agent claims it with `humle brief --claim` and writes it; the others go on with their tasks. A brief more than 50 commits old is marked as possibly stale.
+
+## Skills per language
+
+`humle skills` lists vetted best-practice skills for the languages in the project, and `humle skills sync` installs them into `.claude/skills/` after asking. Each is pinned to a commit and a sha256 of its files, checked before anything is copied, and humle only updates or removes skills it installed. The built-in list is short on purpose; add your own in `.humle/skills.json` (`humle skills hash DIR` gives the hash).

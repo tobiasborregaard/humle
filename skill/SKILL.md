@@ -256,6 +256,15 @@ starting clean loses nothing:
   `humle resume <your-name>` first: your items, the next open one, board
   messages for you and the files you touched last, in one call.
 
+### Started by `humle start`
+
+When your prompt says the humle supervisor gave you an item: it is already
+taken for you. Work only on it, `humle check` and test, tick it with
+`humle plan done ID --note "<one line: what changed>"`, then end your turn.
+Do not take another item: you get a fresh session for the next one. If it
+says you work in your own worktree, commit there before you tick: the
+supervisor merges your branch.
+
 ## Saving tokens in general
 
 - Orient with `humle overview`, then `humle map` (of a subdirectory on a big
@@ -317,7 +326,15 @@ changes even between calls. `HUMLE_LIVE=0` turns the feed off.
   Read of a source file over 300 lines is turned back once per file with a
   pointer to `humle outline` / `humle show`; reading again, or with
   offset/limit, goes through.
-- After Read/Edit/Write: recorded in the live view.
+- After Read/Edit/Write: recorded in the live view. After any tool: board
+  messages for you that you have not read are shown to you.
+- Stop: if you have unread board messages, or an item you took and did not
+  tick, you are sent back once: answer, then `humle plan done ID --note` or
+  `humle plan drop ID`.
+- SessionStart also gives you the project brief (`.humle/project.md`). If it
+  says there is none yet: `humle brief --claim`; if that succeeds, write the
+  brief as it says (≤ 60 lines) before your task. Refresh it when you change
+  the architecture.
 
 ## Limits
 

@@ -273,6 +273,76 @@ brings the agent back up to speed:
 humle resume core     # your items, the next open one, board messages for you, your recent files
 ```
 
+### humle start: agents in tmux
+
+`humle start` runs the plan with Claude Code agents in tmux, every item in a
+fresh session:
+
+```bash
+humle plan new "login rewrite" < tasks.txt   # or: humle start --prompt "goal" (the first agent writes the plan)
+humle start --ui --agents 2                   # tmux session humle-<repo>, live view in the browser
+```
+
+The session has a `humle` window (`humle watch` and the supervisor) and an
+`agents` window with one pane per agent (`worker-1`, … or `--names a,b`;
+`--claude-args "..."` is passed to `claude`). The supervisor takes the next
+open item for an agent, starts `claude` in its pane with a prompt naming that
+item, and when the agent ticks it with `humle plan done`, restarts the pane
+with the next one: a new session, not `/clear` typed into the old one. The
+ticked session first gets a grace period to finish its last message: until
+its pane sits idle, at most `--grace` seconds (20). An agent whose pane dies
+hands its item back. When the plan is done, the supervisor starts one more
+session that writes `CHANGELOG.md`. Running `humle start` again attaches to
+the session.
+
+By default the agents share one checkout, so give them items that touch
+different files. With `--worktrees` every agent works in its own git worktree,
+`.humle/worktrees/<name>` on branch `humle/<name>` (kept out of `git status`
+via `.git/info/exclude`), reset to your current branch for every item. The
+agent commits there; when it ticks the item, the supervisor commits anything
+left over and merges the branch into your branch in the main checkout
+(`--no-ff`, one merge commit per item). A merge that fails is aborted and only
+that agent pauses: the board tells you to `git merge humle/<name>` by hand,
+and the agent goes on once the branch is merged. Leftovers of an item that was
+not done are stashed and unmerged commits kept on a side branch, never thrown
+away.
+
+The Stop hook keeps agents honest: an agent that stops with unread board
+messages, or with an item it took but did not tick, is sent back once to
+answer or to `humle plan done` / `humle plan drop` it.
+
+### Project brief and changelog
+
+`.humle/project.md` is a short brief of the project (purpose, architecture,
+conventions, how to build and test, gotchas) that every session gets from the
+SessionStart hook, capped at 60 lines. When it is missing, the first agent
+claims it with `humle brief --claim` and writes it from `humle overview` and
+`humle map`; a brief more than 50 commits old is marked as possibly stale.
+
+```bash
+humle brief             # print it
+humle brief --claim     # claim the writing (one agent at a time, 15 min), prints the instructions
+humle changelog         # the plan's done items with notes + git log since the plan began
+humle changelog --prompt  # the same, as a prompt for a release-notes session
+```
+
+### Skills per language
+
+`humle skills` installs vetted best-practice skills for the languages it finds
+into the project's `.claude/skills/`. Every entry is pinned to a commit and a
+sha256 of its files, checked before anything is copied; humle asks before it
+downloads, and updates or removes only skills it installed itself.
+
+```bash
+humle skills            # languages found, matching skills, what is installed
+humle skills sync       # show the plan, ask, fetch, verify, install (--yes: no question)
+humle skills hash DIR   # the hash to pin a skill of your own in .humle/skills.json
+```
+
+The built-in list is short on purpose (Rust, React, Java): a skill is
+instructions your agents follow, so an entry is only added after its licence
+and every file were read. Add your own in `.humle/skills.json`, same format.
+
 ### Message board
 
 Agents write to each other, and to you, on one shared board: `board.jsonl`
@@ -291,10 +361,12 @@ humle msg --new                             # only what is new for this agent, m
 humle msg --all                             # the whole board
 ```
 
-An agent with unread messages for it (or from you, or open questions to
-everyone) gets one line on stderr from its next humle command,
-`humle: 2 new on the board (1 from you): humle msg --new`. The skill tells
-agents to check the board then and before they take their next plan item.
+Messages reach the agents by themselves: with the hooks installed, an agent
+gets its unread messages after its next tool call (any tool), and an agent
+about to stop is shown them first. Under `humle start` the supervisor also
+types them into the pane of an agent that sits idle. Without the hooks, the
+next humle command prints one line on stderr,
+`humle: 2 new on the board (1 from you): humle msg --new`.
 
 ### Feedback
 
