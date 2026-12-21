@@ -178,19 +178,71 @@ fn last_read(marks: &Map<String, Value>, path: &Path, me: &str) -> u64 {
 }
 
 fn mark_read(path: &Path, me: &str, id: u64) {
-    let Some(file) = marks_file() else { return };
     let mut marks = load_marks();
     if last_read(&marks, path, me) >= id {
         return;
     }
-    let board = marks.entry(path.to_string_lossy().into_owned()).or_insert_with(|| json!({}));
+    set_mark(&mut marks, path.to_string_lossy().into_owned(), me, id);
+    save_marks(marks);
+}
+
+fn set_mark(marks: &mut Map<String, Value>, key: String, me: &str, value: u64) {
+    let board = marks.entry(key).or_insert_with(|| json!({}));
     if let Some(b) = board.as_object_mut() {
-        b.insert(me.to_string(), json!(id));
+        b.insert(me.to_string(), json!(value));
     }
+}
+
+fn save_marks(marks: Map<String, Value>) {
+    let Some(file) = marks_file() else { return };
     let tmp = file.with_extension("json.tmp");
     if std::fs::write(&tmp, Value::Object(marks).to_string()).is_ok() {
         let _ = std::fs::rename(&tmp, &file);
     }
+}
+
+/// Messages for `me` it has not read (past `last`): to it, or to everyone, not its own.
+pub fn pending<'a>(all: &'a [Msg], me: &str, last: u64) -> Vec<&'a Msg> {
+    all.iter().filter(|m| m.id > last && m.concerns(me)).collect()
+}
+
+/// Every message of this project's board and each name's last read id.
+pub fn snapshot(names: &[String]) -> (Vec<Msg>, Vec<u64>) {
+    let Ok(path) = board_path() else { return (Vec::new(), vec![0; names.len()]) };
+    let marks = load_marks();
+    let last = names.iter().map(|n| last_read(&marks, &path, n)).collect();
+    (read(&path).unwrap_or_default(), last)
+}
+
+/// Marks this project's board read for `me` up to message `id`.
+pub fn mark_read_to(me: &str, id: u64) {
+    if let Ok(path) = board_path() {
+        mark_read(&path, me, id);
+    }
+}
+
+/// For the hooks: the unread messages for `me`, rendered, and marked read.
+/// Cheap when nothing changed: the board's mtime is stamped per agent in the
+/// marks file and an unchanged board is not parsed. None: nothing new.
+pub fn deliver(me: &str) -> Option<String> {
+    if me == USER {
+        return None;
+    }
+    let path = board_path().ok()?;
+    let mtime = std::fs::metadata(&path).ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64;
+    let mut marks = load_marks();
+    let seen = format!("{}@seen", path.to_string_lossy());
+    if marks.get(&seen).and_then(|b| b.get(me)).and_then(Value::as_u64) == Some(mtime) {
+        return None;
+    }
+    let all = read(&path).ok()?;
+    let hits = pending(&all, me, last_read(&marks, &path, me));
+    set_mark(&mut marks, seen, me, mtime);
+    if let Some(max) = hits.iter().map(|m| m.id).max() {
+        set_mark(&mut marks, path.to_string_lossy().into_owned(), me, max);
+    }
+    save_marks(marks);
+    (!hits.is_empty()).then(|| render(&hits, local_offset()))
 }
 
 /// Unread messages that `me` should know about: to it, to everyone from the

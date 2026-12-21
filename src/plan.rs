@@ -262,7 +262,7 @@ impl Plan {
         })
     }
 
-    fn max_id(&self) -> u32 {
+    pub(crate) fn max_id(&self) -> u32 {
         self.items().filter_map(|i| i.id).max().unwrap_or(0)
     }
 
@@ -314,7 +314,6 @@ impl Plan {
         id
     }
 
-    #[cfg(test)]
     pub fn get(&self, id: u32) -> Option<&Item> {
         self.items().find(|i| i.id == Some(id))
     }
@@ -325,10 +324,15 @@ impl Plan {
 
     /// The first todo item: Plan, then Found, then Bugs, then any other section.
     pub fn first_open(&self) -> Option<&Item> {
+        self.open_items().into_iter().next()
+    }
+
+    /// Every todo item, in the order `first_open` hands them out.
+    pub fn open_items(&self) -> Vec<&Item> {
         let rank = |s: &Section| KNOWN.iter().position(|k| k.eq_ignore_ascii_case(&s.name)).unwrap_or(KNOWN.len());
         let mut order: Vec<&Section> = self.sections.iter().collect();
         order.sort_by_key(|s| rank(s));
-        order.into_iter().flat_map(Section::items).find(|i| i.state == State::Todo)
+        order.into_iter().flat_map(Section::items).filter(|i| i.state == State::Todo).collect()
     }
 
     pub fn open_count(&self) -> usize {
@@ -501,7 +505,7 @@ impl Drop for Lock {
     }
 }
 
-fn read(path: &Path) -> anyhow::Result<Option<Plan>> {
+pub(crate) fn read(path: &Path) -> anyhow::Result<Option<Plan>> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(Some(Plan::parse(&t))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -518,7 +522,7 @@ fn write(path: &Path, plan: &Plan) -> anyhow::Result<()> {
 }
 
 /// Runs `f` on the board under the lock and writes it back.
-fn modify<T>(path: &Path, f: impl FnOnce(&mut Plan) -> anyhow::Result<T>) -> anyhow::Result<T> {
+pub(crate) fn modify<T>(path: &Path, f: impl FnOnce(&mut Plan) -> anyhow::Result<T>) -> anyhow::Result<T> {
     let _lock = Lock::take(path)?;
     let mut plan = read(path)?.with_context(|| format!("no plan board yet ({}): start one with `humle plan new \"title\"`", path.display()))?;
     let out = f(&mut plan)?;

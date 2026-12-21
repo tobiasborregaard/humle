@@ -7,6 +7,8 @@
 //!   file back to `humle outline` / `humle show`.
 //! - `humle hook post-tool`: puts Read/Edit/Write into the live feed, so the live
 //!   view follows all of Claude's work, not only humle calls.
+//! - `humle hook stop`: an agent that ends its turn while it still holds a
+//!   plan item is sent back once to tick it (`humle plan done`) or hand it back.
 //! - `humle hook install|uninstall`: adds or removes these in
 //!   ~/.claude/settings.json.
 //!
@@ -116,13 +118,11 @@ pub fn hook(event: &str) -> anyhow::Result<String> {
     let out = match event {
         "session-start" => session_start(),
         "pre-tool" => pre_tool(&stdin_json()),
-        "post-tool" => {
-            post_tool(&stdin_json());
-            None
-        }
+        "stop" => stop(&stdin_json()),
+        "post-tool" => post_tool(&stdin_json()),
         "install" => return install(true),
         "uninstall" => return install(false),
-        other => anyhow::bail!("unknown hook {other} (session-start, pre-tool, post-tool, install, uninstall)"),
+        other => anyhow::bail!("unknown hook {other} (session-start, pre-tool, post-tool, stop, install, uninstall)"),
     };
     Ok(out.map(|v| v.to_string() + "\n").unwrap_or_default())
 }
@@ -151,6 +151,58 @@ fn session_start() -> Option<Value> {
          so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done).{resume}"
     );
     Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
+}
+
+/// Stop: unread board messages for this agent come first (once); then, if
+/// it still holds a plan item, it is kept going once to tick or hand it back.
+fn stop(input: &Value) -> Option<Value> {
+    if input["stop_hook_active"].as_bool() == Some(true) {
+        return None;
+    }
+    if let Some(cwd) = input["cwd"].as_str() {
+        let _ = std::env::set_current_dir(cwd);
+    }
+    let me = hook_agent(input)?;
+    if let Some(msgs) = crate::board::deliver(&me) {
+        let reason = format!("Board messages for you:\n{msgs}\nAnswer with `humle msg --to <from> \"...\"` if needed, then continue or stop.");
+        return Some(json!({ "decision": "block", "reason": reason }));
+    }
+    let plan = crate::plan::read(&crate::plan::plan_path().ok()?).ok()??;
+    let id = taken_by(&plan, &me)?;
+    Some(json!({ "decision": "block", "reason": stop_reason(id) }))
+}
+
+/// The agent a hook runs for: HUMLE_AGENT (`humle start` sets it), the
+/// subagent's type, else the name registered for the session. None: unnamed.
+fn hook_agent(input: &Value) -> Option<String> {
+    live::agent_env().or_else(|| input["agent_type"].as_str().filter(|a| !a.is_empty()).map(str::to_string)).or_else(|| {
+        let agents = load_agents();
+        agents.get(&session_key(input["session_id"].as_str()))?.get("name")?.as_str().map(str::to_string)
+    })
+}
+
+/// PostToolUse: records file reads and edits in the live feed, and hands the
+/// agent its unread board messages (any tool; cheap when the board is unchanged).
+fn post_tool(input: &Value) -> Option<Value> {
+    if let Some(cwd) = input["cwd"].as_str() {
+        let _ = std::env::set_current_dir(cwd);
+    }
+    track_files(input);
+    let msgs = crate::board::deliver(&hook_agent(input)?)?;
+    let text = format!("Board messages for you (answer with `humle msg --to <from> \"...\"` if needed):\n{msgs}");
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PostToolUse", "additionalContext": text } }))
+}
+
+/// The first item `me` holds on the plan.
+fn taken_by(plan: &crate::plan::Plan, me: &str) -> Option<u32> {
+    plan.items().find(|i| i.state == crate::plan::State::Doing && i.owner.as_deref() == Some(me)).and_then(|i| i.id)
+}
+
+fn stop_reason(id: u32) -> String {
+    format!(
+        "Item #{id} is still taken by you: finish it and tick it with `humle plan done {id} --note \"...\"`, \
+         or hand it back with `humle plan drop {id}` and write why on the board (`humle msg`)."
+    )
 }
 
 fn deny(reason: String) -> Option<Value> {
@@ -214,7 +266,7 @@ fn pre_tool(input: &Value) -> Option<Value> {
     ))
 }
 
-fn post_tool(input: &Value) {
+fn track_files(input: &Value) {
     let Some(tool) = input["tool_name"].as_str() else { return };
     let Some(file) = input["tool_input"]["file_path"].as_str() else { return };
     if let Some(cwd) = input["cwd"].as_str() {
@@ -330,7 +382,8 @@ fn install(add: bool) -> anyhow::Result<String> {
         for (event, matcher, sub) in [
             ("SessionStart", None, "session-start"),
             ("PreToolUse", Some("Read|Grep"), "pre-tool"),
-            ("PostToolUse", Some("Read|Edit|MultiEdit|Write|NotebookEdit"), "post-tool"),
+            ("Stop", None, "stop"),
+            ("PostToolUse", None, "post-tool"),
         ] {
             obj.entry(event).or_insert_with(|| json!([])).as_array_mut().unwrap().push(entry(matcher, sub));
         }
@@ -353,4 +406,20 @@ fn install(add: bool) -> anyhow::Result<String> {
     } else {
         format!("humle hooks removed from {}\n", path.display())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_blocks_only_on_items_held() {
+        let plan = crate::plan::Plan::parse("# Plan: t\n\n## Plan\n- [~] #4 four @w1\n- [x] #5 five @w2\n- [ ] #6 six\n");
+        assert_eq!(taken_by(&plan, "w1"), Some(4));
+        assert_eq!(taken_by(&plan, "w2"), None);
+        assert!(stop_reason(4).contains("humle plan done 4 --note"));
+        assert!(stop_reason(4).contains("humle plan drop 4"));
+        // a hook that already sent the agent back lets it stop
+        assert_eq!(stop(&json!({"stop_hook_active": true})), None);
+    }
 }

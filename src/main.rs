@@ -14,6 +14,7 @@ mod board;
 mod php;
 mod ruby;
 mod script;
+mod start;
 mod symbols;
 mod target;
 mod ui;
@@ -169,6 +170,34 @@ enum Cmd {
         /// Seconds between scans.
         #[arg(long, default_value_t = 1.0)]
         interval: f64,
+    },
+    /// Run Claude Code agents on the plan board in tmux (session humle-<repo>):
+    /// each agent gets one item in a fresh session; a supervisor hands out the
+    /// next item when one is ticked, and starts a changelog session at the end.
+    Start {
+        /// Also open the live view in the browser.
+        #[arg(long)]
+        ui: bool,
+        /// How many agents (worker-1, worker-2, ...).
+        #[arg(long, default_value_t = 2)]
+        agents: usize,
+        /// Agent names instead, comma separated (their count wins over --agents).
+        #[arg(long, value_delimiter = ',')]
+        names: Vec<String>,
+        /// Make the session but do not attach to it.
+        #[arg(long)]
+        no_attach: bool,
+        /// Extra arguments for every `claude` (shell words), e.g. "--model opus".
+        #[arg(long, default_value = "", allow_hyphen_values = true)]
+        claude_args: String,
+        /// A goal for the first agent, which writes the plan from it (no plan needed).
+        #[arg(long)]
+        prompt: Option<String>,
+        /// Run the supervisor of a session (started by `humle start` itself).
+        #[arg(long, hide = true, requires = "session")]
+        supervise: bool,
+        #[arg(long, hide = true)]
+        session: Option<String>,
     },
     /// Name the work of this Claude session (or shell) in the live view, e.g.
     /// `humle agent auth-review --task "check token refresh"`. No name: print it.
@@ -410,6 +439,10 @@ fn main() {
         Cmd::Agent { done: true, .. } => hook::agent_done(),
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
+        Cmd::Start { supervise: true, session, .. } => start::supervise(session.as_deref().unwrap_or_default()),
+        Cmd::Start { ui, agents, names, no_attach, claude_args, prompt, .. } => {
+            start::start(start::Opts { ui, agents, names, attach: !no_attach, claude_args, prompt })
+        }
         Cmd::Clear { all } => live::clear(all),
         Cmd::Plan { cmd } => plan::run(match cmd {
             None => plan::Cmd::Show,
