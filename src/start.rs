@@ -9,6 +9,14 @@
 //!   fresh context (respawn, not `/clear`). When the plan is finished it starts
 //!   one changelog session (`humle changelog --prompt`) and exits.
 //!
+//! - A ticked item's session gets a grace period (`--grace`, until its pane
+//!   sits idle) to finish its last message before the pane is respawned.
+//! - `--worktrees`: every agent works in its own git worktree
+//!   (`.humle/worktrees/<name>`, branch `humle/<name>`), reset to the base
+//!   branch for each item; a done item is committed and merged into the base
+//!   branch in the main checkout. A merge that fails is aborted and pauses
+//!   that agent until its branch is merged by hand.
+//!
 //! The run (agent -> pane -> item) is kept in `~/.cache/humle/start/<session>.json`.
 //! The decisions are a pure function (`decide`) so they are tested without tmux.
 
@@ -28,6 +36,8 @@ use plan::{Item, Plan, State};
 /// (an agent whose pane dies while it holds the item hands it back).
 const MAX_TRIES: u32 = 2;
 const TICK: Duration = Duration::from_secs(2);
+/// Where `--worktrees` puts the agents' worktrees, under the repo root.
+const WORKTREES: &str = ".humle/worktrees";
 
 pub struct Opts {
     pub ui: bool,
@@ -36,6 +46,10 @@ pub struct Opts {
     pub attach: bool,
     pub claude_args: String,
     pub prompt: Option<String>,
+    /// One git worktree per agent, merged back per item.
+    pub worktrees: bool,
+    /// Seconds a ticked item's session may go on before its pane is respawned.
+    pub grace: u64,
 }
 
 /// One agent of the run: its tmux pane and the item it works on.
@@ -46,6 +60,12 @@ pub struct Slot {
     pub item: Option<u32>,
     /// Writing the plan for `--prompt` (busy until new items show up).
     pub planning: bool,
+    /// `--worktrees`: the agent's worktree.
+    pub dir: Option<PathBuf>,
+    /// When the supervisor saw the agent's item finished (ms), for the grace period.
+    pub ticked: Option<u64>,
+    /// `--worktrees`: the merge of this branch failed; paused until it is merged.
+    pub blocked: Option<String>,
 }
 
 /// The state of a `humle start` run, kept between supervisor ticks.
@@ -63,6 +83,10 @@ pub struct Run {
     pub tries: BTreeMap<u32, u32>,
     /// The changelog session was started.
     pub changelog: bool,
+    /// `--worktrees`: the branch the agents' work is merged into.
+    pub base: Option<String>,
+    /// Grace period of a ticked item's session (ms).
+    pub grace_ms: u64,
 }
 
 impl Run {
@@ -71,11 +95,16 @@ impl Run {
             "session": self.session,
             "root": self.root.display().to_string(),
             "claude_args": self.claude_args,
-            "agents": self.agents.iter().map(|s| json!({"name": s.name, "pane": s.pane, "item": s.item, "planning": s.planning})).collect::<Vec<_>>(),
+            "agents": self.agents.iter().map(|s| json!({
+                "name": s.name, "pane": s.pane, "item": s.item, "planning": s.planning,
+                "dir": s.dir.as_ref().map(|d| d.display().to_string()), "ticked": s.ticked, "blocked": s.blocked,
+            })).collect::<Vec<_>>(),
             "lead": self.lead,
             "lead_after": self.lead_after,
             "tries": self.tries.iter().map(|(k, v)| (k.to_string(), json!(v))).collect::<serde_json::Map<_, _>>(),
             "changelog": self.changelog,
+            "base": self.base,
+            "grace_ms": self.grace_ms,
         })
     }
 
@@ -89,6 +118,9 @@ impl Run {
                     pane: a["pane"].as_str()?.to_string(),
                     item: a["item"].as_u64().map(|i| i as u32),
                     planning: a["planning"].as_bool().unwrap_or(false),
+                    dir: a["dir"].as_str().map(PathBuf::from),
+                    ticked: a["ticked"].as_u64(),
+                    blocked: a["blocked"].as_str().map(str::to_string),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
@@ -105,6 +137,8 @@ impl Run {
             lead_after: v["lead_after"].as_u64().unwrap_or(0) as u32,
             tries,
             changelog: v["changelog"].as_bool().unwrap_or(false),
+            base: v["base"].as_str().map(str::to_string),
+            grace_ms: v["grace_ms"].as_u64().unwrap_or(0),
         })
     }
 
@@ -131,16 +165,31 @@ impl Run {
 }
 
 /// The prompt an agent starts with for one item.
-pub fn task_prompt(name: &str, item: &Item) -> String {
+pub fn task_prompt(name: &str, item: &Item, worktree: bool) -> String {
     let id = item.id.unwrap_or(0);
-    format!(
+    let tree = if worktree {
+        format!(
+            " You work in your own git worktree on branch {b}, fresh from the base branch: \
+             commit your work there (`git add -A && git commit -m \"...\"`) before you tick the item; the supervisor merges it.",
+            b = branch_of(name)
+        )
+    } else {
+        String::new()
+    };
+    let text = format!(
         "You are agent {name} (HUMLE_AGENT is set), started by `humle start`. First run `humle resume {name}`. \
          Your item is #{id}: {text}. It is taken for you: work only on it. \
          When it is finished, run `humle check` and the tests, tick it with `humle plan done {id} --note \"<one line: what changed>\"`, then end your turn. \
          Do not take more items: you get a fresh session for the next one. \
          Off-task findings go to `humle plan add --found \"...\"`; if you cannot finish, `humle plan drop {id}` and say why with `humle msg`.",
         text = item.text
-    )
+    );
+    text + &tree
+}
+
+/// The branch of an agent's worktree.
+pub fn branch_of(name: &str) -> String {
+    format!("humle/{name}")
 }
 
 /// The prompt of the first agent when the run starts from `--prompt`.
@@ -160,6 +209,10 @@ pub enum Action {
     Lead { agent: usize },
     /// Take this item for the agent and respawn its pane with it.
     Assign { agent: usize, item: u32 },
+    /// The agent's item is finished: its session gets the grace period from now.
+    Grace { agent: usize },
+    /// `--worktrees`: commit and merge the agent's finished item (when done).
+    Merge { agent: usize, item: u32 },
     /// The agent's pane died while it held the item: hand the item back.
     Release { agent: usize, item: u32 },
     /// Nothing for this agent: stop its session.
@@ -171,8 +224,9 @@ pub enum Action {
 }
 
 /// The supervisor's decisions for one tick: `plan` as it is now (None: no
-/// board yet), the run, and whether each agent's pane still runs.
-pub fn decide(plan: Option<&Plan>, run: &Run, alive: &[bool]) -> Vec<Action> {
+/// board yet), the run, whether each agent's pane still runs and sits idle,
+/// and the time (ms).
+pub fn decide(plan: Option<&Plan>, run: &Run, alive: &[bool], idle: &[bool], now: u64) -> Vec<Action> {
     let empty = Plan::new("");
     let plan = plan.unwrap_or(&empty);
     let mut actions = Vec::new();
@@ -193,16 +247,40 @@ pub fn decide(plan: Option<&Plan>, run: &Run, alive: &[bool]) -> Vec<Action> {
             busy = true;
             continue;
         }
-        if let Some(id) = slot.item
-            && let Some(it) = plan.get(id)
-            && it.state == State::Doing
-            && it.owner.as_deref() == Some(slot.name.as_str())
-        {
-            if alive {
-                busy = true;
-                continue;
+        if slot.blocked.is_some() {
+            busy = true;
+            continue;
+        }
+        if let Some(id) = slot.item {
+            let mine = plan.get(id).is_some_and(|it| it.state == State::Doing && it.owner.as_deref() == Some(slot.name.as_str()));
+            if mine {
+                if alive {
+                    busy = true;
+                    continue;
+                }
+                actions.push(Action::Release { agent: i, item: id });
+            } else {
+                // finished: let the session end its last turn before the pane goes
+                if alive && run.grace_ms > 0 {
+                    match slot.ticked {
+                        None => {
+                            actions.push(Action::Grace { agent: i });
+                            busy = true;
+                            continue;
+                        }
+                        Some(t) if now < t + run.grace_ms && !idle.get(i).copied().unwrap_or(false) => {
+                            busy = true;
+                            continue;
+                        }
+                        Some(_) => {}
+                    }
+                }
+                if run.base.is_some() {
+                    actions.push(Action::Merge { agent: i, item: id });
+                    busy = true;
+                    continue;
+                }
             }
-            actions.push(Action::Release { agent: i, item: id });
         }
         match open.next() {
             Some(id) => {
@@ -326,6 +404,15 @@ pub fn start(opts: Opts) -> anyhow::Result<String> {
         bail!("agent name {n:?}: use letters, digits, - and _");
     }
 
+    let base = if opts.worktrees {
+        let b = git(&root, &["symbolic-ref", "--short", "HEAD"])
+            .context("--worktrees needs a git repo with a branch checked out (the agents' work is merged into it)")?;
+        exclude_worktrees(&root)?;
+        Some(b)
+    } else {
+        None
+    };
+
     let exe = std::env::current_exe().context("cannot find the humle binary")?.display().to_string();
     let dir = root.display().to_string();
     let mut out = String::new();
@@ -358,7 +445,8 @@ pub fn start(opts: Opts) -> anyhow::Result<String> {
         };
         tmux(&["select-pane", "-t", &pane, "-T", name])?;
         tmux(&["set-option", "-p", "-t", &pane, "@agent", name])?;
-        agents.push(Slot { name: name.clone(), pane, item: None, planning: false });
+        let wt = base.as_ref().map(|_| root.join(WORKTREES).join(name));
+        agents.push(Slot { name: name.clone(), pane, item: None, planning: false, dir: wt, ticked: None, blocked: None });
     }
     let run = Run {
         session: session.clone(),
@@ -369,6 +457,8 @@ pub fn start(opts: Opts) -> anyhow::Result<String> {
         lead_after: 0,
         tries: BTreeMap::new(),
         changelog: false,
+        base: base.clone(),
+        grace_ms: opts.grace * 1000,
     };
     run.save()?;
     let supervisor = format!("{} start --supervise --session {}", quote(&exe), quote(&session));
@@ -379,6 +469,9 @@ pub fn start(opts: Opts) -> anyhow::Result<String> {
     tmux(&["select-window", "-t", &agents_win])?;
 
     out += &format!("tmux session {session}: {} agent(s) ({}), supervisor in window humle\n", names.len(), names.join(", "));
+    if let Some(b) = &base {
+        out += &format!("worktrees: {WORKTREES}/<name> on branches humle/<name>, merged into {b} per item\n");
+    }
     if opts.attach {
         print!("{out}");
         attach(&session)?;
@@ -396,7 +489,102 @@ fn panes_alive(session: &str) -> Option<BTreeMap<String, bool>> {
 }
 
 fn respawn(run: &Run, pane: &str, cmd: &str) -> anyhow::Result<()> {
-    tmux(&["respawn-pane", "-k", "-t", pane, "-c", &run.root.display().to_string(), cmd]).map(|_| ())
+    respawn_in(&run.root, pane, cmd)
+}
+
+fn respawn_in(dir: &Path, pane: &str, cmd: &str) -> anyhow::Result<()> {
+    tmux(&["respawn-pane", "-k", "-t", pane, "-c", &dir.display().to_string(), cmd]).map(|_| ())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
+/// `git -C dir args`: trimmed stdout, or an error with git's stderr.
+fn git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+    let o = Command::new("git").arg("-C").arg(dir).args(args).output().context("cannot run git")?;
+    if !o.status.success() {
+        let err = String::from_utf8_lossy(&o.stderr);
+        let out = String::from_utf8_lossy(&o.stdout);
+        let why = if err.trim().is_empty() { out } else { err };
+        bail!("git {}: {}", args.join(" "), why.trim());
+    }
+    Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
+/// Keeps the agents' worktrees out of `git status` via `info/exclude` (the
+/// user's .gitignore is left alone).
+fn exclude_worktrees(root: &Path) -> anyhow::Result<()> {
+    let common = PathBuf::from(git(root, &["rev-parse", "--git-common-dir"])?);
+    let common = if common.is_absolute() { common } else { root.join(common) };
+    let file = common.join("info").join("exclude");
+    let line = format!("/{WORKTREES}/");
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    if !text.lines().any(|l| l.trim() == line) {
+        std::fs::create_dir_all(file.parent().unwrap())?;
+        let sep = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
+        std::fs::write(&file, format!("{text}{sep}{line}\n"))?;
+    }
+    Ok(())
+}
+
+/// Readies an agent's worktree for a new item: made on first use, otherwise
+/// leftovers are stashed and unmerged commits kept on a side branch, then the
+/// branch is reset to `base`. Returns notes for the supervisor's pane.
+fn prepare_worktree(root: &Path, dir: &Path, name: &str, base: &str) -> anyhow::Result<Vec<String>> {
+    let branch = branch_of(name);
+    let mut notes = Vec::new();
+    if !dir.join(".git").exists() {
+        std::fs::create_dir_all(dir.parent().context("worktree path")?)?;
+        git(root, &["worktree", "add", "-B", &branch, &dir.display().to_string(), base])?;
+        return Ok(notes);
+    }
+    if !git(dir, &["status", "--porcelain"])?.is_empty() {
+        git(dir, &["stash", "push", "-u", "-m", &format!("humle: left over by {name}")])?;
+        notes.push(format!("{name}: uncommitted leftovers stashed (git stash list)"));
+    }
+    let ahead: u32 = git(root, &["rev-list", "--count", &format!("{base}..{branch}")]).ok().and_then(|n| n.parse().ok()).unwrap_or(0);
+    if ahead > 0 {
+        let sha = git(root, &["rev-parse", "--short", &branch])?;
+        let keep = format!("{branch}-{sha}");
+        git(root, &["branch", "-f", &keep, &branch])?;
+        notes.push(format!("{name}: {ahead} unmerged commit(s) kept on branch {keep}"));
+    }
+    git(dir, &["checkout", "-q", "-B", &branch, base])?;
+    Ok(notes)
+}
+
+/// Commits what the agent left uncommitted in its worktree, then merges its
+/// branch into `base` in the main checkout. A failed merge is aborted.
+/// Ok(false): nothing to merge.
+fn merge_item(root: &Path, dir: &Path, name: &str, base: &str, title: &str) -> anyhow::Result<bool> {
+    let branch = branch_of(name);
+    git(dir, &["add", "-A"])?;
+    if git(dir, &["diff", "--cached", "--quiet"]).is_err() {
+        git(dir, &["commit", "-q", "-m", title])?;
+    }
+    let ahead: u32 = git(root, &["rev-list", "--count", &format!("{base}..{branch}")])?.parse().unwrap_or(0);
+    if ahead == 0 {
+        return Ok(false);
+    }
+    let head = git(root, &["symbolic-ref", "--short", "HEAD"]).unwrap_or_default();
+    if head != base {
+        bail!("the main checkout is on {head:?}, not {base}");
+    }
+    if let Err(e) = git(root, &["merge", "--no-ff", "--no-edit", "-m", &format!("Merge {branch}: {title}"), &branch]) {
+        let _ = git(root, &["merge", "--abort"]);
+        // git's own wording, shortened to the CONFLICT lines (or its last line)
+        let full = format!("{e:#}");
+        let conflicts: Vec<&str> = full.lines().filter(|l| l.starts_with("CONFLICT")).collect();
+        let why = if conflicts.is_empty() { full.lines().last().unwrap_or("").to_string() } else { conflicts.join("; ") };
+        bail!("{why}");
+    }
+    Ok(true)
+}
+
+/// Whether a paused agent's branch has been merged into `base` by hand.
+fn merged(root: &Path, name: &str, base: &str) -> bool {
+    git(root, &["merge-base", "--is-ancestor", &branch_of(name), base]).is_ok()
 }
 
 fn say(line: &str) {
@@ -431,17 +619,28 @@ pub fn supervise(session: &str) -> anyhow::Result<String> {
                 say(&format!("#{id} was handed out {n} times and is left open: take it by hand"));
             }
         }
-        let actions = decide(plan.as_ref(), &run, &alive);
+        if let Some(base) = run.base.clone() {
+            for slot in run.agents.iter_mut().filter(|s| s.blocked.is_some()) {
+                if merged(&run.root, &slot.name, &base) {
+                    slot.blocked = None;
+                    say(&format!("{}: {} is merged, back to work", slot.name, branch_of(&slot.name)));
+                }
+            }
+        }
+        let idle = poll_idle(&run, &alive, &mut screens);
+        let actions = decide(plan.as_ref(), &run, &alive, &idle, now_ms());
         let mut finish = false;
+        let mut ready = idle.clone();
         for action in &actions {
-            if let Action::Lead { agent } | Action::Assign { agent, .. } | Action::Idle { agent } | Action::Changelog { agent } = *action {
+            if let Action::Lead { agent } | Action::Assign { agent, .. } | Action::Idle { agent } | Action::Changelog { agent } | Action::Merge { agent, .. } = *action {
                 screens.remove(&run.agents[agent].pane);
+                ready[agent] = false;
             }
             if let Err(e) = apply(&mut run, &path, &exe, action, &mut finish) {
                 say(&format!("{action:?}: {e:#}"));
             }
         }
-        deliver(&run, &alive, &mut screens);
+        deliver(&run, &ready, &mut screens);
         run.save()?;
         if finish {
             let summary = plan::read(&path).ok().flatten().map(|p| {
@@ -456,9 +655,9 @@ pub fn supervise(session: &str) -> anyhow::Result<String> {
 }
 
 
-/// Types unread board messages into the panes of agents at work that sit
-/// idle (screen unchanged since the last poll), and marks them read.
-fn deliver(run: &Run, alive: &[bool], screens: &mut BTreeMap<String, String>) {
+/// Whether each agent at work (an item, or planning) sits idle: its screen
+/// did not change since the last poll.
+fn poll_idle(run: &Run, alive: &[bool], screens: &mut BTreeMap<String, String>) -> Vec<bool> {
     let mut ready = Vec::new();
     for (i, slot) in run.agents.iter().enumerate() {
         let at_work = alive.get(i).copied().unwrap_or(false) && (slot.item.is_some() || slot.planning);
@@ -475,12 +674,18 @@ fn deliver(run: &Run, alive: &[bool], screens: &mut BTreeMap<String, String>) {
             }
         });
     }
+    ready
+}
+
+/// Types unread board messages into the panes of agents that are `ready`
+/// (at work and idle), and marks them read.
+fn deliver(run: &Run, ready: &[bool], screens: &mut BTreeMap<String, String>) {
     if !ready.contains(&true) {
         return;
     }
     let names: Vec<String> = run.agents.iter().map(|s| s.name.clone()).collect();
     let (msgs, last) = crate::board::snapshot(&names);
-    for (i, hits) in route(&msgs, &run.agents, &ready, &last) {
+    for (i, hits) in route(&msgs, &run.agents, ready, &last) {
         let slot = &run.agents[i];
         // one line, one Enter: several messages are one input
         let text = hits.iter().map(|m| typed(m)).collect::<Vec<_>>().join(" ");
@@ -510,14 +715,57 @@ fn apply(run: &mut Run, path: &Path, exe: &Path, action: &Action, finish: &mut b
         }
         Action::Assign { agent, item } => {
             let name = run.agents[agent].name.clone();
+            let dir = match (&run.base, &run.agents[agent].dir) {
+                (Some(base), Some(dir)) => {
+                    for note in prepare_worktree(&run.root, dir, &name, base)? {
+                        say(&note);
+                    }
+                    dir.clone()
+                }
+                _ => run.root.clone(),
+            };
             let it = plan::modify(path, |p| p.take(item, &name, false))?;
             *run.tries.entry(item).or_default() += 1;
             let slot = &mut run.agents[agent];
             slot.item = Some(item);
             slot.planning = false;
-            let cmd = claude_cmd(&name, &run.claude_args, &task_prompt(&name, &it));
-            respawn(run, &run.agents[agent].pane, &cmd)?;
+            slot.ticked = None;
+            let cmd = claude_cmd(&name, &run.claude_args, &task_prompt(&name, &it, run.base.is_some()));
+            respawn_in(&dir, &run.agents[agent].pane, &cmd)?;
             say(&format!("{name}: #{item} {}", it.text));
+        }
+        Action::Grace { agent } => {
+            let slot = &mut run.agents[agent];
+            slot.ticked = Some(now_ms());
+            say(&format!("{}: #{} ticked; its session may finish (up to {} s)", slot.name, slot.item.unwrap_or(0), run.grace_ms / 1000));
+        }
+        Action::Merge { agent, item } => {
+            let base = run.base.clone().context("no base branch")?;
+            let slot = run.agents[agent].clone();
+            let dir = slot.dir.clone().context("no worktree")?;
+            let it = plan::read(path)?.and_then(|p| p.get(item).cloned());
+            let s = &mut run.agents[agent];
+            s.item = None;
+            s.ticked = None;
+            let Some(it) = it.filter(|i| i.state == State::Done) else {
+                say(&format!("{}: #{item} was not done; nothing merged (kept for the next item's reset)", slot.name));
+                return Ok(());
+            };
+            let title = format!("#{item} {} ({})", it.text, slot.name);
+            match merge_item(&run.root, &dir, &slot.name, &base, &title) {
+                Ok(true) => say(&format!("{}: #{item} merged into {base}", slot.name)),
+                Ok(false) => say(&format!("{}: #{item} has no commits to merge", slot.name)),
+                Err(e) => {
+                    let branch = branch_of(&slot.name);
+                    run.agents[agent].blocked = Some(format!("{e:#}"));
+                    say(&format!("{}: merging #{item} into {base} failed, paused until {branch} is merged: {e:#}", slot.name));
+                    let _ = crate::board::post(
+                        "supervisor",
+                        Some("you"),
+                        &format!("Merging {branch} (#{item}) into {base} failed, so {} is paused. Merge it by hand in the main checkout (`git merge {branch}`, fix the conflicts, commit); the agent resumes once it is merged. {e:#}", slot.name),
+                    );
+                }
+            }
         }
         Action::Release { agent, item } => {
             let name = run.agents[agent].name.clone();
@@ -534,6 +782,7 @@ fn apply(run: &mut Run, path: &Path, exe: &Path, action: &Action, finish: &mut b
             let slot = &mut run.agents[agent];
             slot.item = None;
             slot.planning = false;
+            slot.ticked = None;
             let (name, pane) = (slot.name.clone(), slot.pane.clone());
             respawn(run, &pane, &idle_cmd(&name, "nothing open"))?;
             say(&format!("{name}: nothing open, idle"));
@@ -566,11 +815,13 @@ mod tests {
             session: "humle-x".into(),
             root: PathBuf::from("/tmp/x"),
             claude_args: "--model opus".into(),
-            agents: agents.iter().enumerate().map(|(i, (n, it))| Slot { name: n.to_string(), pane: format!("%{i}"), item: *it, planning: false }).collect(),
+            agents: agents.iter().enumerate().map(|(i, (n, it))| Slot { name: n.to_string(), pane: format!("%{i}"), item: *it, planning: false, dir: None, ticked: None, blocked: None }).collect(),
             lead: None,
             lead_after: 0,
             tries: BTreeMap::new(),
             changelog: false,
+            base: None,
+            grace_ms: 0,
         }
     }
 
@@ -581,7 +832,8 @@ mod tests {
     #[test]
     fn prompts_name_the_agent_and_item() {
         let p = board("- [ ] #3 Fix the parser\n");
-        let t = task_prompt("worker-1", p.get(3).unwrap());
+        let t = task_prompt("worker-1", p.get(3).unwrap(), false);
+        assert!(task_prompt("w", p.get(3).unwrap(), true).contains("branch humle/w"));
         assert!(t.contains("humle resume worker-1"));
         assert!(t.contains("#3: Fix the parser"));
         assert!(t.contains("humle plan done 3 --note"));
@@ -598,59 +850,64 @@ mod tests {
         r.agents[1].planning = true;
         r.tries.insert(2, 1);
         r.changelog = true;
+        r.base = Some("main".into());
+        r.grace_ms = 20_000;
+        r.agents[0].dir = Some(PathBuf::from("/tmp/x/.humle/worktrees/a"));
+        r.agents[0].ticked = Some(5);
+        r.agents[1].blocked = Some("conflict".into());
         assert_eq!(Run::from_json(&r.to_json()), Some(r));
     }
 
     #[test]
     fn free_agents_get_open_items_in_order() {
         let p = board("- [x] #1 done\n- [ ] #2 two\n- [ ] #3 three\n- [ ] #4 four\n");
-        let a = decide(Some(&p), &run(&[("a", None), ("b", Some(1))]), &[false, true]);
+        let a = decide(Some(&p), &run(&[("a", None), ("b", Some(1))]), &[false, true], &[], 0);
         assert_eq!(a, vec![Action::Assign { agent: 0, item: 2 }, Action::Assign { agent: 1, item: 3 }]);
     }
 
     #[test]
     fn busy_agents_are_left_alone_and_idle_ones_stopped() {
         let p = board("- [~] #1 one @a\n- [x] #2 two @b\n");
-        let a = decide(Some(&p), &run(&[("a", Some(1)), ("b", Some(2))]), &[true, true]);
+        let a = decide(Some(&p), &run(&[("a", Some(1)), ("b", Some(2))]), &[true, true], &[], 0);
         assert_eq!(a, vec![Action::Idle { agent: 1 }]);
         // already idle (pane dead, no item): nothing to do, and no finish while #1 is taken
-        let a = decide(Some(&p), &run(&[("a", Some(1)), ("b", None)]), &[true, false]);
+        let a = decide(Some(&p), &run(&[("a", Some(1)), ("b", None)]), &[true, false], &[], 0);
         assert_eq!(a, vec![]);
     }
 
     #[test]
     fn dead_pane_with_taken_item_hands_it_back() {
         let p = board("- [~] #1 one @a\n");
-        let a = decide(Some(&p), &run(&[("a", Some(1))]), &[false]);
+        let a = decide(Some(&p), &run(&[("a", Some(1))]), &[false], &[], 0);
         assert_eq!(a, vec![Action::Release { agent: 0, item: 1 }, Action::Idle { agent: 0 }]);
         // an item handed out too often is not given again
         let mut r = run(&[("a", None)]);
         r.tries.insert(1, MAX_TRIES);
         let p = board("- [ ] #1 one\n");
-        assert_eq!(decide(Some(&p), &r, &[false]), vec![Action::Finish]);
+        assert_eq!(decide(Some(&p), &r, &[false], &[], 0), vec![Action::Finish]);
     }
 
     #[test]
     fn finished_plan_starts_the_changelog_once() {
         let p = board("- [x] #1 one @a\n- [-] #2 two\n");
         let mut r = run(&[("a", Some(1)), ("b", None)]);
-        assert_eq!(decide(Some(&p), &r, &[true, false]), vec![Action::Idle { agent: 0 }, Action::Changelog { agent: 0 }, Action::Finish]);
+        assert_eq!(decide(Some(&p), &r, &[true, false], &[], 0), vec![Action::Idle { agent: 0 }, Action::Changelog { agent: 0 }, Action::Finish]);
         r.changelog = true;
         r.agents[0].item = None;
-        assert_eq!(decide(Some(&p), &r, &[false, false]), vec![Action::Finish]);
+        assert_eq!(decide(Some(&p), &r, &[false, false], &[], 0), vec![Action::Finish]);
     }
 
     #[test]
     fn lead_plans_first_and_stays_busy_until_items_appear() {
         let mut r = run(&[("lead", None), ("b", None)]);
         r.lead = Some("goal".into());
-        assert_eq!(decide(None, &r, &[true, true]), vec![Action::Lead { agent: 0 }, Action::Idle { agent: 1 }]);
+        assert_eq!(decide(None, &r, &[true, true], &[], 0), vec![Action::Lead { agent: 0 }, Action::Idle { agent: 1 }]);
         r.lead = None;
         r.agents[0].planning = true;
         r.agents[1].item = None;
-        assert_eq!(decide(None, &r, &[true, false]), vec![]);
+        assert_eq!(decide(None, &r, &[true, false], &[], 0), vec![]);
         let p = board("- [ ] #1 one\n- [ ] #2 two\n");
-        assert_eq!(decide(Some(&p), &r, &[true, false]), vec![Action::Assign { agent: 0, item: 1 }, Action::Assign { agent: 1, item: 2 }]);
+        assert_eq!(decide(Some(&p), &r, &[true, false], &[], 0), vec![Action::Assign { agent: 0, item: 1 }, Action::Assign { agent: 1, item: 2 }]);
     }
 
     fn msg(id: u64, from: &str, to: Option<&str>, text: &str) -> Msg {
@@ -675,5 +932,39 @@ mod tests {
         r.agents[2].planning = true;
         assert_eq!(route(&msgs, &r.agents, &[false, false, true], &[0, 0, 0])[0].0, 2);
         assert_eq!(typed(&msgs[2]), "[board #3 from you] to a line 2");
+    }
+
+    #[test]
+    fn ticked_items_get_a_grace_period_until_idle_or_timeout() {
+        let p = board("- [x] #1 one @a\n- [ ] #2 two\n");
+        let mut r = run(&[("a", Some(1))]);
+        r.grace_ms = 20_000;
+        // first seen ticked: the grace period starts
+        assert_eq!(decide(Some(&p), &r, &[true], &[false], 1_000), vec![Action::Grace { agent: 0 }]);
+        r.agents[0].ticked = Some(1_000);
+        // still writing, within the grace period: wait
+        assert_eq!(decide(Some(&p), &r, &[true], &[false], 5_000), vec![]);
+        // idle: next item at once
+        assert_eq!(decide(Some(&p), &r, &[true], &[true], 5_000), vec![Action::Assign { agent: 0, item: 2 }]);
+        // still busy after the grace period: next item anyway
+        assert_eq!(decide(Some(&p), &r, &[true], &[false], 21_000), vec![Action::Assign { agent: 0, item: 2 }]);
+        // pane already gone: no grace needed
+        r.agents[0].ticked = None;
+        assert_eq!(decide(Some(&p), &r, &[false], &[false], 1_000), vec![Action::Assign { agent: 0, item: 2 }]);
+    }
+
+    #[test]
+    fn worktrees_merge_before_the_next_item_and_blocked_agents_wait() {
+        let p = board("- [x] #1 one @a\n- [ ] #2 two\n");
+        let mut r = run(&[("a", Some(1)), ("b", None)]);
+        r.base = Some("main".into());
+        assert_eq!(decide(Some(&p), &r, &[false, false], &[], 0), vec![Action::Merge { agent: 0, item: 1 }, Action::Assign { agent: 1, item: 2 }]);
+        // a paused agent gets nothing and keeps the run from finishing
+        let done = board("- [x] #1 one @a\n");
+        r.agents[0].item = None;
+        r.agents[0].blocked = Some("conflict".into());
+        assert_eq!(decide(Some(&done), &r, &[false, false], &[], 0), vec![]);
+        r.agents[0].blocked = None;
+        assert_eq!(decide(Some(&done), &r, &[false, false], &[], 0), vec![Action::Changelog { agent: 0 }, Action::Finish]);
     }
 }

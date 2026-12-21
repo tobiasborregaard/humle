@@ -196,6 +196,12 @@ enum Cmd {
         /// A goal for the first agent, which writes the plan from it (no plan needed).
         #[arg(long)]
         prompt: Option<String>,
+        /// One git worktree per agent (.humle/worktrees/<name>, branch humle/<name>); each done item is merged into the current branch.
+        #[arg(long)]
+        worktrees: bool,
+        /// Seconds a ticked item's session may finish its last message before the next item (0: at once).
+        #[arg(long, default_value_t = 20)]
+        grace: u64,
         /// Run the supervisor of a session (started by `humle start` itself).
         #[arg(long, hide = true, requires = "session")]
         supervise: bool,
@@ -484,8 +490,8 @@ fn main() {
         Cmd::Agent { prune: true, idle, .. } => live::prune((idle.max(0.0) * 60_000.0) as u64),
         Cmd::Agent { name, task, .. } => hook::agent(name, task),
         Cmd::Start { supervise: true, session, .. } => start::supervise(session.as_deref().unwrap_or_default()),
-        Cmd::Start { ui, agents, names, no_attach, claude_args, prompt, .. } => {
-            start::start(start::Opts { ui, agents, names, attach: !no_attach, claude_args, prompt })
+        Cmd::Start { ui, agents, names, no_attach, claude_args, prompt, worktrees, grace, .. } => {
+            start::start(start::Opts { ui, agents, names, attach: !no_attach, claude_args, prompt, worktrees, grace })
         }
         Cmd::Clear { all } => live::clear(all),
         Cmd::Plan { cmd } => plan::run(match cmd {

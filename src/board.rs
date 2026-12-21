@@ -394,6 +394,11 @@ pub fn json_for(root: Option<&str>) -> Option<Vec<u8>> {
     serde_json::to_vec(&json!({"messages": tail.iter().map(Msg::to_json).collect::<Vec<_>>()})).ok()
 }
 
+/// Posts `text` from `from` (to `to`, or everyone) on the board of the project
+/// around the working directory.
+pub fn post(from: &str, to: Option<&str>, text: &str) -> anyhow::Result<()> {
+    append(&board_path()?, from, to, "msg", None, text).map(|_| ())
+}
 /// The live view's message box: the user ("you") posts to the board of `root`
 /// (created if missing). `to` empty or "all": everyone; `kind` defaults to msg.
 pub fn web(root: Option<&str>, text: &str, to: Option<&str>, re: Option<u64>, kind: Option<&str>) -> anyhow::Result<()> {
