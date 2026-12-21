@@ -1,0 +1,34 @@
+{
+  "skills": [
+    {
+      "name": "rust",
+      "languages": ["rust"],
+      "description": "Idiomatic Rust: invariants in types, ownership, errors, traits, async, unsafe (Josh Thomas)",
+      "repo": "https://github.com/joshuadavidthomas/agent-skills",
+      "commit": "889671c291e627b62abadb16f585675386dcefd0",
+      "path": "rust",
+      "sha256": "183e42295991e6250b16c73a4e2ef8fd302f36364b0fba55fcc5302c9c43ff72",
+      "license": "MIT"
+    },
+    {
+      "name": "react-best-practices",
+      "languages": ["react"],
+      "description": "React and Next.js performance rules from Vercel Engineering",
+      "repo": "https://github.com/vercel-labs/agent-skills",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "path": "skills/react-best-practices",
+      "sha256": "a8318249b8d085bbcd0602eeb7a0c1763a0a949f9c5b8ad0a009cdca80eb769f",
+      "license": "MIT"
+    },
+    {
+      "name": "java-development",
+      "languages": ["java"],
+      "description": "Plain Java: build tools, modern idioms by JDK release, dependencies, static analysis (GitHub awesome-copilot)",
+      "repo": "https://github.com/github/awesome-copilot",
+      "commit": "ff621dadd3b03a0494ee6cc1ed6a51972288839f",
+      "path": "skills/java-development",
+      "sha256": "92614fe138767d844a44ff46e07f7d7f8c900fb8a60c78cb8226df815a1ebce1",
+      "license": "MIT"
+    }
+  ]
+}
