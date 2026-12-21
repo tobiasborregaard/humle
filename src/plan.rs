@@ -239,6 +239,18 @@ impl Plan {
         out
     }
 
+    /// The commit the plan began at: `<!-- humle started <sha> -->` in the
+    /// preamble, written by `humle plan new` (`humle changelog` starts there).
+    pub fn started(&self) -> Option<&str> {
+        self.preamble.iter().find_map(|l| l.trim().strip_prefix("<!-- humle started ")?.strip_suffix("-->")).map(str::trim)
+    }
+
+    /// Records the commit the plan begins at (replacing an older record).
+    fn set_started(&mut self, sha: &str) {
+        self.preamble.retain(|l| !l.trim().starts_with("<!-- humle started "));
+        let at = self.preamble.iter().position(|l| l.starts_with("# ")).map_or(0, |i| i + 1);
+        self.preamble.insert(at, format!("<!-- humle started {sha} -->"));
+    }
     pub fn title(&self) -> Option<&str> {
         self.preamble.iter().find_map(|l| l.strip_prefix("# ")).map(str::trim)
     }
@@ -501,7 +513,7 @@ impl Drop for Lock {
     }
 }
 
-fn read(path: &Path) -> anyhow::Result<Option<Plan>> {
+pub(crate) fn read(path: &Path) -> anyhow::Result<Option<Plan>> {
     match std::fs::read_to_string(path) {
         Ok(t) => Ok(Some(Plan::parse(&t))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -565,11 +577,20 @@ pub fn run(cmd: Cmd) -> anyhow::Result<String> {
                     bail!("{} has {} open items; finish them or pass --force to add to it", path.display(), old.open_count())
                 }
                 Some(mut old) if force => {
+                    if old.title() != Some(title.trim()) {
+                        old.preamble.retain(|l| !l.trim().starts_with("<!-- humle started "));
+                    }
                     old.set_title(&title);
                     old
                 }
                 _ => Plan::new(&title),
             };
+            // a new plan (or a new title on an old one) starts the changelog here
+            if plan.started().is_none()
+                && let Some(head) = head_sha(path.parent().unwrap_or(Path::new(".")))
+            {
+                plan.set_started(&head);
+            }
             for t in &tasks {
                 plan.add("Plan", t, None);
             }
@@ -608,6 +629,12 @@ pub fn run(cmd: Cmd) -> anyhow::Result<String> {
     }
 }
 
+/// The full sha of HEAD in `dir`, if it is a git repository with commits.
+fn head_sha(dir: &Path) -> Option<String> {
+    let out = std::process::Command::new("git").arg("-C").arg(dir).args(["rev-parse", "--verify", "-q", "HEAD"]).output().ok()?;
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !sha.is_empty()).then_some(sha)
+}
 /// Task lines for `humle plan new`: one per line, `- ` / `* ` / `- [ ] ` prefixes allowed.
 fn parse_tasks(text: &str) -> Vec<String> {
     text.lines()

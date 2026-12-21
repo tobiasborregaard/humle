@@ -144,11 +144,13 @@ fn session_start() -> Option<Value> {
         _ => None,
     }
     .unwrap_or_default();
+    // the project brief, or the request to write it (cheap: one file, two git calls)
+    let brief = crate::brief::hook_context().unwrap_or_default();
     let text = format!(
         "humle (formerly ccp; `hml` is a short alias) is installed: use the humle skill (humle map / outline / show / refs / deps / overview, humle replace / insert, humle check for type checking and linting, humle env) \
          before reading whole source files; it costs far fewer tokens. Never read .env files: use `humle env`.{view} \
          When you are one of several agents on a task, first run `humle agent <short-name> --task \"<what you are doing>\"` \
-         so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done).{resume}"
+         so your work shows under that name, and finish with `humle agent --done`; a subagent that shares this session prefixes its humle commands with HUMLE_AGENT=<short-name> (and ends with HUMLE_AGENT=<short-name> humle agent --done).{resume}{brief}"
     );
     Some(json!({ "hookSpecificOutput": { "hookEventName": "SessionStart", "additionalContext": text } }))
 }

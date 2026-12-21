@@ -11,6 +11,9 @@ mod live;
 mod overview;
 mod plan;
 mod board;
+mod brief;
+mod changelog;
+mod skills;
 mod php;
 mod ruby;
 mod script;
@@ -272,6 +275,32 @@ enum Cmd {
         #[arg(long)]
         ensure: bool,
     },
+    /// The project brief (.humle/project.md in the main checkout) that every
+    /// session gets at start. `--prompt`: how to write it; `--claim`: take the
+    /// writer's claim (15 min) so only one agent writes it.
+    Brief {
+        #[arg(long)]
+        prompt: bool,
+        #[arg(long, conflicts_with = "prompt")]
+        claim: bool,
+    },
+    /// Release-notes material: the plan board's done items (owners, notes) and
+    /// the commits since the plan began. `--prompt`: a self-contained prompt
+    /// for a fresh session that updates CHANGELOG.md.
+    Changelog {
+        #[arg(long)]
+        prompt: bool,
+        /// Start the commit list here instead of where the plan began.
+        #[arg(long, value_name = "REV")]
+        since: Option<String>,
+    },
+    /// Per-language best-practice skills from a pinned, hash-checked registry
+    /// (built in, plus .humle/skills.json): list them, or sync them into
+    /// .claude/skills/ (asks first).
+    Skills {
+        #[command(subcommand)]
+        cmd: Option<SkillsCmd>,
+    },
     /// Claude Code hooks: session-start, pre-tool, post-tool, or install /
     /// uninstall them in ~/.claude/settings.json.
     Hook { event: String },
@@ -286,6 +315,21 @@ enum Cmd {
     },
 }
 
+#[derive(Subcommand)]
+enum SkillsCmd {
+    /// Languages found, the registry skills for them, and which are installed.
+    List,
+    /// Install or update the skills for this project's languages (and remove
+    /// ones humle installed that no longer apply); skills humle did not
+    /// install are never touched. Shows what it downloads and asks first.
+    Sync {
+        /// Do not ask.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// The sha256 a registry entry pins for a skill directory.
+    Hash { dir: std::path::PathBuf },
+}
 #[derive(Subcommand)]
 enum PlanCmd {
     /// Start the board: `humle plan new "title"` with one task per line on stdin.
@@ -437,6 +481,13 @@ fn main() {
                 board::run(board::Cmd::Show { all })
             }
         }
+        Cmd::Brief { prompt, claim } => brief::run(prompt, claim),
+        Cmd::Changelog { prompt, since } => changelog::run(prompt, since.as_deref()),
+        Cmd::Skills { cmd } => skills::run(match cmd {
+            None | Some(SkillsCmd::List) => skills::Cmd::List,
+            Some(SkillsCmd::Sync { yes }) => skills::Cmd::Sync { yes },
+            Some(SkillsCmd::Hash { dir }) => skills::Cmd::Hash { dir },
+        }),
         Cmd::Setup { no_hooks, uninstall } => hook::setup(!no_hooks, uninstall),
         Cmd::Check { paths, tools, changed, limit, warnings } => check::check(&paths, &tools, changed, limit, warnings),
         Cmd::Ui { port, ensure } => {
